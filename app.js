@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -28,7 +28,7 @@ const PASTAS = {
 };
 const PASTA_DOSSIE = '08 Dossiê de progressão';
 const CATEGORIAS = {
-  'Ensino': ['Disciplina na graduação', 'Disciplina na pós-graduação', 'Orientação de estágio', 'Monitoria', 'Material didático', 'Plano de ensino'],
+  'Ensino': ['Prêmio ou distinção', 'Disciplina na graduação', 'Disciplina na pós-graduação', 'Orientação de estágio', 'Monitoria', 'Material didático', 'Plano de ensino'],
   'Pesquisa': ['Artigo publicado', 'Artigo submetido', 'Capítulo de livro', 'Livro', 'Projeto de pesquisa', 'Grupo de pesquisa', 'Trabalho em evento', 'Proposta a edital'],
   'Extensão': ['Projeto de extensão', 'Curso de extensão', 'Ação de extensão', 'Evento organizado', 'Coordenação de programa'],
   'Gestão': ['Comissão', 'Coordenação', 'Representação em colegiado', 'Portaria de designação', 'Câmara ou conselho'],
@@ -217,7 +217,10 @@ async function commit(msg) {
 }
 
 function upsert(col, rec) {
-  rec.upd = now();
+  // Uma edição local sempre fica mais nova que a versão anterior, mesmo se o relógio do aparelho estiver atrasado.
+  const ant = S[col].find(r => r.id === rec.id);
+  const base = ant && ant.upd ? Date.parse(ant.upd) + 1 : 0;
+  rec.upd = new Date(Math.max(Date.now(), base || 0)).toISOString();
   const i = S[col].findIndex(r => r.id === rec.id);
   if (i >= 0) S[col][i] = rec; else S[col].push(rec);
 }
@@ -1008,7 +1011,15 @@ function lattesInfo(col, r) {
   let onde = '', dica = '';
   if (col === 'atividades') {
     const c = (r.categoria || '').toLowerCase();
-    if (r.eixo === 'Bancas e pareceres' && /banca/.test(c)) {
+    if (/prêmio|distinção|premia/.test(c)) {
+      onde = 'Prêmios e títulos';
+      add('Nome do prêmio ou título', r.premio || r.descricao); add('Nome da entidade promotora', r.local); add('Ano', ano(r.data));
+      dica = 'No Lattes, o prêmio fica na seção "Prêmios e títulos" (menu Dados gerais).';
+    } else if (/comissão científica|comissao cientifica/.test(c)) {
+      onde = 'Bancas › Participação em bancas de comissões julgadoras › Outra';
+      add('Título', r.descricao); add('Ano', ano(r.data)); add('Instituição / evento', r.local); add('Idioma', 'Português'); add('País', 'Brasil');
+      dica = 'Se nos anos anteriores você lançou comissão científica em "Eventos › Organização de eventos", use o mesmo lugar para manter o padrão.';
+    } else if (r.eixo === 'Bancas e pareceres' && /banca/.test(c)) {
       const b = extrairBanca(r);
       onde = 'Bancas › Participação em bancas de trabalhos de conclusão';
       add('Natureza', naturezaBanca(r));
@@ -1341,6 +1352,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   setStatus(L.dirty ? 'pending' : 'idle');
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Quando sai uma versão nova, recarrega sozinho uma vez para não ficar preso na antiga.
+    let recarregou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (recarregou) return; recarregou = true; location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
   }
 })();

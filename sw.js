@@ -1,6 +1,7 @@
-/* Service worker do Gestor Docente: guarda os arquivos do app para abrir sem internet.
+/* Service worker do Gestor Docente.
+   Rede primeiro: com internet, sempre abre a versão mais nova; sem internet, usa a cópia guardada.
    Ao publicar uma versão nova, aumente o número em CACHE. */
-const CACHE = 'gestor-docente-v8';
+const CACHE = 'gestor-docente-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -31,16 +32,15 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Google e Drive vão direto para a rede
 
-  // Arquivos do app: responde do cache e atualiza em segundo plano.
-  e.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: true }) ||
-        (req.mode === 'navigate' ? await cache.match('./index.html') : undefined);
-      const network = fetch(req).then((res) => {
-        if (res && res.ok) cache.put(req, res.clone());
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await fetch(req, { cache: 'no-cache' });
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    } catch (_) {
+      return (await cache.match(req, { ignoreSearch: true })) ||
+        (req.mode === 'navigate' ? await cache.match('./index.html') : Response.error());
+    }
+  })());
 });

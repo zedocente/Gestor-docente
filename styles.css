@@ -406,3 +406,18 @@ body[data-sec="hoje"] .prob-mini .prog { background: #FFE0BF; }
 .disc-sub { font-size: .8rem; color: var(--muted); }
 .disc-n { margin-top: auto; font-size: .82rem; font-weight: 700; color: var(--c-deep); }
 .stack-h { display: flex; flex-wrap: wrap; gap: 8px; }
+/* v3.3: leitura de print/PDF no formulário, calendário na tela Hoje */
+.ler-arquivo { display: flex; flex-direction: column; gap: 10px; margin-bottom: 6px; }
+.btn.ler { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 14px; border-style: dashed !important; border-width: 2px !important; border-color: var(--c) !important; background: var(--card); min-height: 64px; }
+.btn.ler svg { width: 30px; height: 30px; flex: none; fill: none; stroke: var(--c-deep); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.leitura { border-radius: 14px; background: var(--paper-calmo, var(--paper)); border: 1px solid var(--tinta-borda, var(--hair)); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.leitura-alerta { border-left: 4px solid #FF7A00; padding: 6px 0 6px 10px; display: flex; flex-direction: column; gap: 8px; }
+.perguntas ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pergunta { border: 1px solid #E8A33A; background: #FFF4DF; color: #5C3A00; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: .85rem; cursor: pointer; }
+.field.lido :is(input, select, textarea) { box-shadow: inset 4px 0 0 #3CC46A; }
+.field.falta > label::after, fieldset.falta > legend::after { content: " · falta"; color: #B45309; font-weight: 800; }
+.field.falta :is(input, select, textarea) { border-color: #E8A33A !important; }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--c-soft); border-top-color: var(--c); border-radius: 50%; animation: gira .8s linear infinite; vertical-align: -2px; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.dia-bloco .btn.ghost { align-self: flex-start; }
+.dia-bloco { display: flex; flex-direction: column; gap: 10px; }

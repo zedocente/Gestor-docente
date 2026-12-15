@@ -1,7 +1,7 @@
 /* Service worker do Gestor Docente.
    Rede primeiro: com internet, sempre abre a versão mais nova; sem internet, usa a cópia guardada.
    Ao publicar uma versão nova, aumente o número em CACHE. */
-const CACHE = 'gestor-docente-v15';
+const CACHE = 'gestor-docente-v16';
 const ASSETS = [
   './',
   './index.html',

@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.2.1';
+const APP_VERSION = '3.3.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -72,7 +72,7 @@ const SCHEMAS = {
       { k: 'tema', label: 'Tema ou título provisório', type: 'text' },
       { k: 'ingresso', label: 'Ingresso', type: 'date', half: true },
       { k: 'prazoDefesa', label: 'Prazo final de defesa', type: 'date', half: true },
-      { k: 'fase', label: 'Fase atual', type: 'select', options: ['Disciplinas', 'Projeto', 'Qualificação', 'Produção de dados', 'Escrita', 'Defesa marcada', 'Concluído'], half: true },
+      { k: 'fase', label: 'Fase atual', type: 'select', options: ['Disciplinas', 'Projeto', 'Qualificação', 'Produção de dados', 'Escrita', 'Defesa marcada', 'Correções finais', 'Concluído'], half: true },
       { k: 'situacao', label: 'Situação', type: 'select', options: ['Ativo', 'Concluído', 'Desligado'], def: 'Ativo', half: true },
       { k: 'lattes', label: 'Já está no Lattes', type: 'checkbox' },
       { k: 'obs', label: 'Observações', type: 'textarea' }
@@ -610,9 +610,27 @@ function linkGoogleAgenda(e) {
 }
 
 let agendaMes = null, agendaSel = null;
-function vAgenda() {
+function itemEv(e, comData) {
+  return `<li class="ev ${e.feito ? 'feito' : ''}">
+      <span class="ev-cor ${e.cls}" aria-hidden="true"></span>
+      <div class="ev-txt">
+        <span class="ev-meta">${comData ? esc(rotuloDia(e.data)) + ' · ' : ''}${e.hora ? esc(e.hora) + (e.horaFim ? '–' + esc(e.horaFim) : '') + ' · ' : ''}${esc(e.tipo || '')}</span>
+        <span class="ev-tit">${esc(e.txt)}</span>
+        ${e.local ? `<span class="ev-meta">${esc(e.local)}</span>` : ''}
+        <span class="ev-acoes">
+          ${e.col ? `<button type="button" class="btn small ghost" data-act="editar" data-col="${e.col}" data-id="${esc(e.id)}">Abrir</button>` : '<a class="btn small ghost" href="#cursos">Ver probatório</a>'}
+          ${e.col === 'compromissos' && !e.feito ? `<button type="button" class="btn small ghost" data-act="compFeito" data-col="compromissos" data-id="${esc(e.id)}">Feito</button>` : ''}
+          <a class="btn small ghost" href="${esc(linkGoogleAgenda(e))}" target="_blank" rel="noopener">Pôr no Google Agenda</a>
+        </span>
+      </div></li>`;
+}
+function prepAgenda() {
   if (!agendaMes) { const t = today(); agendaMes = new Date(t.getFullYear(), t.getMonth(), 1); }
   if (!agendaSel) agendaSel = isoDay(today());
+}
+// Calendário do mês + lista do dia escolhido. Usado na tela Hoje e na Agenda.
+function calendarioHTML() {
+  prepAgenda();
   const y = agendaMes.getFullYear(), m = agendaMes.getMonth();
   const primeiro = new Date(y, m, 1), ultimo = new Date(y, m + 1, 0);
   const ev = eventosAgenda(isoDay(primeiro), isoDay(ultimo));
@@ -629,22 +647,9 @@ function vAgenda() {
   }
   const selDentro = agendaSel >= isoDay(primeiro) && agendaSel <= isoDay(ultimo);
   const doDia = selDentro ? (porDia[agendaSel] || []) : eventosAgenda(agendaSel, agendaSel);
-  const itemEv = (e, comData) => `<li class="ev ${e.feito ? 'feito' : ''}">
-      <span class="ev-cor ${e.cls}" aria-hidden="true"></span>
-      <div class="ev-txt">
-        <span class="ev-meta">${comData ? esc(rotuloDia(e.data)) + ' · ' : ''}${e.hora ? esc(e.hora) + (e.horaFim ? '–' + esc(e.horaFim) : '') + ' · ' : ''}${esc(e.tipo || '')}</span>
-        <span class="ev-tit">${esc(e.txt)}</span>
-        ${e.local ? `<span class="ev-meta">${esc(e.local)}</span>` : ''}
-        <span class="ev-acoes">
-          ${e.col ? `<button type="button" class="btn small ghost" data-act="editar" data-col="${e.col}" data-id="${esc(e.id)}">Abrir</button>` : '<a class="btn small ghost" href="#cursos">Ver probatório</a>'}
-          ${e.col === 'compromissos' && !e.feito ? `<button type="button" class="btn small ghost" data-act="compFeito" data-col="compromissos" data-id="${esc(e.id)}">Feito</button>` : ''}
-          <a class="btn small ghost" href="${esc(linkGoogleAgenda(e))}" target="_blank" rel="noopener">Pôr no Google Agenda</a>
-        </span>
-      </div></li>`;
   const selD = parseDate(agendaSel);
-  const proximos = eventosAgenda(hojeIso, isoDay(addDias(today(), 30))).filter(e => !e.feito);
+  const nomeDia = agendaSel === hojeIso ? 'Hoje, ' + selD.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : selD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
   return `
-  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Agenda</h1><p>Tudo o que tem data no app, num mês só. Toque num dia.</p></div>
   <section class="cal panel">
     <div class="cal-topo">
       <button type="button" class="btn ghost cal-nav" data-act="mesAgenda" data-n="-1" aria-label="Mês anterior">‹</button>
@@ -653,14 +658,21 @@ function vAgenda() {
     </div>
     <div class="cal-semana" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
     <div class="cal-grade">${cells}</div>
-    <div class="cal-rodape"><button type="button" class="btn small ghost" data-act="mesAgenda" data-n="0">Voltar para hoje</button>
+    <div class="cal-rodape">${agendaSel !== hojeIso || !selDentro ? '<button type="button" class="btn small ghost" data-act="mesAgenda" data-n="0">Voltar para hoje</button>' : '<span></span>'}
       <span class="legenda"><span class="dot evc"></span>Compromisso <span class="dot evprob"></span>Probatório <span class="dot evcur"></span>Curso</span></div>
   </section>
-  <section class="bloco">
-    <h2 class="bloco-titulo">${esc(selD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()))}</h2>
+  <section class="bloco dia-bloco">
+    <h2 class="bloco-titulo">${esc(nomeDia)}</h2>
     ${doDia.length ? `<ul class="evs">${doDia.map(e => itemEv(e, false)).join('')}</ul>` : '<p class="small muted">Nada neste dia.</p>'}
-    <button type="button" class="btn primary big" data-act="novo">Novo compromisso neste dia</button>
-  </section>
+    <button type="button" class="btn ghost" data-act="novoCompromisso">Novo compromisso neste dia</button>
+  </section>`;
+}
+function vAgenda() {
+  const hojeIso = isoDay(today());
+  const proximos = eventosAgenda(hojeIso, isoDay(addDias(today(), 30))).filter(e => !e.feito);
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Agenda</h1><p>Tudo o que tem data no app, num mês só. Toque num dia.</p></div>
+  ${calendarioHTML()}
   <details class="bloco arquivo" ${proximos.length && proximos.length <= 8 ? 'open' : ''}>
     <summary><span class="bloco-titulo">Próximos 30 dias (${proximos.length})</span></summary>
     ${proximos.length ? `<ul class="evs">${proximos.map(e => itemEv(e, true)).join('')}</ul>` : '<p class="small muted">Nada nos próximos 30 dias.</p>'}
@@ -821,6 +833,207 @@ async function enviarArquivoGenerico(ctx, file) {
   } catch (e) {
     if (e.status === 404) { L.folders = {}; await saveLocal(); }
     toast(e.status === 401 ? 'A sessão do Google expirou. Tente de novo.' : 'O envio falhou. Tente de novo. (' + String(e.message).slice(0, 60) + ')', 5000);
+  }
+}
+
+/* ---------- Leitura de print ou PDF (no próprio aparelho) ---------- */
+// Nada sai do aparelho nesta etapa: o texto é lido aqui (PDF com texto, ou reconhecimento de imagem) e vira sugestão de preenchimento.
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+const LIB_TESS = CDN + 'tesseract.js@7.0.0/dist/';
+const LIB_TESS_CORE = CDN + 'tesseract.js-core@7.0.0';
+const LIB_TESS_POR = CDN + '@tesseract.js-data/por@1.0.0/4.0.0_best_int';
+const LIB_PDF = CDN + 'pdfjs-dist@4.10.38/build/';
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+function carregarScript(src) {
+  return new Promise((res, rej) => {
+    if ([...document.scripts].some(s => s.src === src)) return res();
+    const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Não consegui baixar o leitor. Confira a internet.'));
+    document.head.appendChild(s);
+  });
+}
+let tessWorker = null;
+async function ocr(imagem, aviso) {
+  await carregarScript(LIB_TESS + 'tesseract.min.js');
+  if (!tessWorker) {
+    aviso('Preparando o leitor de imagem (só na primeira vez)...');
+    tessWorker = await Tesseract.createWorker('por', 1, {
+      workerPath: LIB_TESS + 'worker.min.js', corePath: LIB_TESS_CORE, langPath: LIB_TESS_POR,
+      logger: m => { if (m.status === 'recognizing text') aviso('Lendo a imagem... ' + Math.round(m.progress * 100) + '%'); }
+    });
+  }
+  const r = await tessWorker.recognize(imagem);
+  return r.data.text || '';
+}
+async function textoDoPDF(file, aviso) {
+  const pdfjs = await import(LIB_PDF + 'pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = LIB_PDF + 'pdf.worker.min.mjs';
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let txt = '';
+  for (let i = 1; i <= Math.min(doc.numPages, 4); i++) {
+    const pg = await doc.getPage(i);
+    const c = await pg.getTextContent();
+    let linha = '';
+    for (const it of c.items) { linha += it.str + (it.hasEOL ? '\n' : ' '); }
+    txt += linha + '\n';
+  }
+  if (txt.replace(/\s/g, '').length > 60) return txt;
+  // PDF escaneado: desenha a primeira página e lê como imagem
+  aviso('O PDF é uma imagem. Lendo...');
+  const pg = await doc.getPage(1);
+  const vp = pg.getViewport({ scale: 2.2 });
+  const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+  await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+  return ocr(cv, aviso);
+}
+
+function datasNoTexto(t) {
+  const out = [];
+  const re1 = /\b(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*[\/.]\s*(\d{4})\b/g;
+  const re2 = new RegExp('\\b(\\d{1,2})[º°]?\\s+de\\s+(' + MESES.join('|') + ')\\s+de\\s+(\\d{4})', 'gi');
+  let m;
+  while ((m = re1.exec(t))) { const d = +m[1], mo = +m[2], y = +m[3]; if (d <= 31 && mo >= 1 && mo <= 12 && y > 1990 && y < 2100) out.push({ iso: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, pos: m.index }); }
+  while ((m = re2.exec(t))) { const mo = MESES.indexOf(m[2].toLowerCase()) + 1; out.push({ iso: `${m[3]}-${String(mo).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`, pos: m.index }); }
+  return out.sort((a, b) => a.pos - b.pos);
+}
+const NOME = "[A-ZÁÂÃÉÊÍÓÔÕÚÇ][a-záâãéêíóôõúç'A-ZÁÂÃÉÊÍÓÔÕÚÇ]+(?:\\s+(?:d[aeo]s?|[A-ZÁÂÃÉÊÍÓÔÕÚÇ][a-záâãéêíóôõúç'A-ZÁÂÃÉÊÍÓÔÕÚÇ]+)){1,7}";
+function limpaNome(n) { return n.replace(/\s+(d[aeo]s?)$/i, '').trim(); }
+function titulo(s) { return s.toLowerCase().replace(/(^|\s)(\S)/g, (a, b, c) => b + c.toUpperCase()).replace(/\s(D[aeo]s?|E)\s/g, x => x.toLowerCase()); }
+
+function extrairDoTexto(bruto) {
+  const t = bruto.replace(/[ \t]+/g, ' ').replace(/\r/g, '');
+  const u = t.replace(/\n/g, ' ');
+  const low = u.toLowerCase();
+  const r = { eixo: '', categoria: '', candidato: '', tituloTrabalho: '', local: '', data: '', cargaHoraria: '', papel: '', membros: '' };
+  const avisos = [];
+  const tem = re => re.test(low);
+  // Tipo
+  const nivel = tem(/doutorado|\btese\b/) ? 'doutorado' : tem(/mestrado|dissertação|dissertacao/) ? 'mestrado' : tem(/trabalho de conclusão|\btcc\b|monografia/) ? 'tcc' : '';
+  let curso = false;
+  if (tem(/qualifica[çc][ãa]o/) && tem(/banca|comiss[ãa]o|examina/)) { r.eixo = 'Bancas e pareceres'; r.categoria = 'Banca de qualificação'; }
+  else if (tem(/banca|comiss[ãa]o examinadora|defesa|ata de/) && nivel) { r.eixo = 'Bancas e pareceres'; r.categoria = { doutorado: 'Banca de doutorado', mestrado: 'Banca de mestrado', tcc: 'Banca de TCC' }[nivel]; }
+  else if (tem(/banca/) && tem(/concurso|sele[çc][ãa]o/)) { r.eixo = 'Bancas e pareceres'; r.categoria = 'Banca de concurso'; }
+  else if (tem(/parecer|parecerista|ad hoc|avaliador/)) { r.eixo = 'Bancas e pareceres'; r.categoria = tem(/extens[ãa]o/) ? 'Parecer de extensão' : tem(/revista|peri[óo]dico|artigo|manuscrito/) ? 'Parecer para periódico' : 'Parecer de projeto'; }
+  else if (tem(/comiss[ãa]o cient[íi]fica|comit[êe] cient[íi]fico/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Comissão científica de evento'; }
+  else if (tem(/mesa[- ]redonda/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Mesa-redonda'; }
+  else if (tem(/minicurso/) && tem(/ministr/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Minicurso ministrado'; }
+  else if (tem(/oficina/) && tem(/ministr|facilit/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Oficina ministrada'; }
+  else if (tem(/palestra|palestrante|conferencista|proferiu/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Palestra proferida'; }
+  else if (tem(/apresent(ou|a[çc][ãa]o)|comunica[çc][ãa]o oral|p[ôo]ster|resumo/) && tem(/trabalho|evento|congresso|encontro|semin[áa]rio/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Apresentação de trabalho'; }
+  else if (tem(/portaria/)) { if (tem(/comiss[ãa]o|design/)) { r.eixo = 'Gestão'; r.categoria = 'Portaria de designação'; } else { r.eixo = 'Funcional'; r.categoria = 'Portaria'; } }
+  else if (tem(/certific/) && tem(/curso|capacita[çc][ãa]o|trilha/) && tem(/conclu|carga hor|participou|realizou/)) { curso = true; }
+  else if (tem(/participou|participa[çc][ãa]o|ouvinte/) && tem(/evento|congresso|encontro|semin[áa]rio|simp[óo]sio|jornada/)) { r.eixo = 'Palestras e eventos'; r.categoria = 'Participação em evento'; }
+  // Pessoa avaliada
+  const reCand = new RegExp('(?:discente|candidat[oa]|mestrand[oa]|doutorand[oa]|alun[oa]|estudante|graduand[oa]|licenciand[oa]|defesa(?: p[úu]blica)?(?: d[ae])?(?: (?:disserta[çc][ãa]o|tese|trabalho)(?: de [a-zç]+)?)?(?: d[eoa])?)\\s*[:\\-–]?\\s*(' + NOME + ')');
+  let m = u.match(reCand);
+  if (m) r.candidato = limpaNome(m[1]);
+  if (r.candidato && /^[A-ZÁÂÃÉÊÍÓÔÕÚÇ\s]+$/.test(r.candidato)) r.candidato = titulo(r.candidato);
+  // Título
+  m = u.match(/[“"«]([^”"»]{15,300})[”"»]/) || u.match(/(?:intitulad[oa]|cujo t[íi]tulo [ée]|t[íi]tulo(?: do trabalho)?\s*:)\s*[“"]?([^”"\n]{15,300}?)[”"]?(?:[,.;]\s|\s(?:realizad|sob |no dia|em \d|apresentad|orientad))/i);
+  if (m) r.tituloTrabalho = m[1].trim().replace(/\s+/g, ' ');
+  // Onde
+  const prog = t.match(/Programa de P[óo]s[- ]Gradua[çc][ãa]o (?:em|de) [^,.;:()\n]{3,90}/i);
+  const sigla = u.match(/\b(PPG[A-Z]{2,8}|PROF[A-Za-z]{3,8}|UFRPE|UFPE|UPE|UFPB|UFRN|UFC|UFBA|UEFS|UFAL|UNIVASF|IFPE|IFSERT[ÃA]O|UNICAP|UFAPE)\b/g);
+  const univ = t.match(/Universidade (?:Federal|Estadual|Católica|de)[^,.;:()\n]{3,60}/i);
+  r.local = [prog ? prog[0].trim() : '', sigla ? [...new Set(sigla)].join('/') : (univ ? univ[0].trim() : '')].filter(Boolean).join(' (') + (prog && (sigla || univ) ? ')' : '');
+  if (!r.local) { const ev = u.match(/\b((?:[IVX]+|\d+[ºª]?)\s+(?:Encontro|Congresso|Semin[áa]rio|Simp[óo]sio|Jornada|Semana|ENAS|ERELIC|SEDIAR)[^,.;\n]{0,80})/i); if (ev) r.local = ev[1].trim(); }
+  // Data
+  const ds = datasNoTexto(t);
+  if (ds.length) {
+    const tl = t.toLowerCase();
+    const perto = ds.find(d => /(realizad[ao]|ocorrid[ao]|no dia|em sess[ãa]o|data d[ae]|data:|aos? \w+ dias?|em)\s*[:\-]?\s*$/.test(tl.slice(Math.max(0, d.pos - 40), d.pos)));
+    r.data = (perto || ds[0]).iso;
+    const dif = [...new Set(ds.map(d => d.iso))];
+    if (dif.length > 1) avisos.push(`O documento tem ${dif.length} datas (${dif.slice(0, 3).map(fmtDate).join(', ')}). Usei ${fmtDate(r.data)}. Confira se é a data da atividade e não a da emissão.`);
+  }
+  m = low.match(/(\d{1,4})\s*(?:h\b|horas|hrs?\b)/); if (m) r.cargaHoraria = m[1];
+  if (tem(/presidente/)) r.papel = 'Presidente da banca';
+  else if (tem(/membro externo|examinador externo/)) r.papel = 'Membro externo';
+  else if (tem(/membro interno|examinador interno/)) r.papel = 'Membro interno';
+  else if (tem(/orientador/) && r.categoria.startsWith('Banca')) r.papel = 'Orientador';
+  // Outros membros (nomes com Prof./Dr.), sem o próprio usuário
+  const meu = ((S.config && S.config.nome) || '').toLowerCase();
+  const membros = [...u.matchAll(new RegExp('Prof(?:\\.|essor|essora)?[ªa]?\\.?\\s*(?:Dr[ªa]?\\.?\\s*)?(' + NOME + ')', 'g'))].map(x => limpaNome(x[1]))
+    .filter(n => !/jos[ée] ant[ôo]nio/i.test(n) && (!meu || !n.toLowerCase().startsWith(meu)) && n !== r.candidato);
+  r.membros = [...new Set(membros)].slice(0, 4).join('; ');
+  // Descrição pronta
+  const base = r.categoria || (curso ? 'Curso' : '');
+  r.descricao = base && r.candidato ? `${base} de ${r.candidato}${r.tituloTrabalho ? ': "' + r.tituloTrabalho + '"' : ''}` :
+    base ? `${base}${r.tituloTrabalho ? ': "' + r.tituloTrabalho + '"' : r.local ? ' · ' + r.local : ''}` :
+    (t.split('\n').map(x => x.trim()).find(x => x.length > 25 && !/^(certificado|declara[çc][ãa]o|ata)$/i.test(x)) || '').slice(0, 160);
+  // Certificado de curso feito por você
+  let cursoSug = null;
+  if (curso) {
+    const nomeC = (u.match(/curso (?:de |intitulado |denominado )?[“"]?([^”".,;\n]{6,120})/i) || [])[1] || '';
+    cursoSug = { nome: (r.tituloTrabalho || nomeC).trim(), plataforma: /enap|escola virtual/i.test(u) ? 'Escola Virtual de Governo (ENAP)' : (sigla ? [...new Set(sigla)][0] : ''), cargaHoraria: r.cargaHoraria, conclusao: r.data, situacao: 'Concluído' };
+  }
+  return { campos: r, avisos, curso: cursoSug, texto: t };
+}
+
+// Perguntas para o que faltou: só o que é necessário para o registro e o Lattes
+function perguntasFaltantes(c) {
+  const q = [];
+  if (!c.descricao) q.push(['descricao', 'O que foi a atividade?']);
+  if (!c.eixo) q.push(['eixo', 'Em que eixo entra?']);
+  if (!c.data) q.push(['data', 'Em que data aconteceu?']);
+  if (c.categoria && c.categoria.startsWith('Banca')) {
+    if (!c.candidato) q.push(['candidato', 'Quem foi avaliado?']);
+    if (!c.tituloTrabalho && c.categoria !== 'Banca de concurso') q.push(['tituloTrabalho', 'Qual o título do trabalho?']);
+    if (!c.local) q.push(['local', 'Em que programa ou curso?']);
+    if (!c.papel) q.push(['papel', 'Qual foi o seu papel na banca?']);
+  } else if (c.eixo === 'Palestras e eventos' && !c.local) q.push(['local', 'Qual o nome do evento?']);
+  return q;
+}
+function duplicataProvavel(c) {
+  if (!c.data) return null;
+  const alvo = parseDate(c.data);
+  const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return live('atividades').find(a => {
+    const d = parseDate(a.data); if (!d || Math.abs(d - alvo) > 4 * 86400000) return false;
+    if (c.candidato && norm(a.descricao + ' ' + (a.candidato || '')).includes(norm(c.candidato).split(' ')[0]) && norm(a.descricao + ' ' + (a.candidato || '')).includes(norm(c.candidato).split(' ').slice(-1)[0])) return true;
+    return c.categoria && a.categoria === c.categoria && !c.candidato;
+  }) || null;
+}
+
+async function lerArquivoNoForm(file) {
+  if (!file || !editCtx) return;
+  const box = $('#leitura');
+  const aviso = msg => { box.hidden = false; box.innerHTML = `<p class="small"><span class="spin" aria-hidden="true"></span> ${esc(msg)}</p>`; };
+  editCtx.arquivo = file;
+  try {
+    aviso('Lendo o arquivo...');
+    let txt = '';
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) txt = await textoDoPDF(file, aviso);
+    else if (/^image\//.test(file.type)) txt = await ocr(file, aviso);
+    else throw new Error('Envie uma imagem (print ou foto) ou um PDF.');
+    if (txt.replace(/\s/g, '').length < 20) throw new Error('Não encontrei texto legível. Tente um print mais nítido.');
+    const ex = extrairDoTexto(txt);
+    const c = ex.campos;
+    const preenchidos = [];
+    const set = (k, v) => {
+      if (!v) return;
+      if (k === 'eixo') { const r = document.querySelector(`#modalBody input[name="eixo"][value="${CSS.escape(v)}"]`); if (r) { r.checked = true; atualizaCategorias(); preenchidos.push('eixo'); } return; }
+      const el = document.getElementById('f_' + k); if (!el) return;
+      el.value = v; const w = el.closest('.field'); if (w) w.classList.add('lido'); preenchidos.push(k);
+    };
+    ['descricao', 'eixo', 'data', 'categoria', 'candidato', 'tituloTrabalho', 'membros', 'local', 'papel', 'cargaHoraria'].forEach(k => set(k, c[k]));
+    const mais = document.querySelector('#modalBody details.more'); if (mais) mais.open = true;
+    const faltam = perguntasFaltantes(c);
+    const dup = duplicataProvavel(c);
+    const rot = { descricao: 'o que foi', eixo: 'eixo', data: 'data', categoria: 'tipo', candidato: 'pessoa avaliada', tituloTrabalho: 'título', membros: 'outros membros', local: 'onde', papel: 'seu papel', cargaHoraria: 'horas' };
+    box.hidden = false;
+    box.innerHTML = `
+      ${ex.curso ? `<div class="leitura-alerta"><p><strong>Isto parece um certificado de curso que você fez.</strong> Cursos ficam na página Cursos e probatório.</p><button type="button" class="btn small primary" data-act="leituraCurso">Salvar como curso</button></div>` : ''}
+      ${dup ? `<div class="leitura-alerta"><p><strong>Parece que já está registrado:</strong> ${esc(dup.descricao)} (${esc(fmtDate(dup.data))}).</p><div class="stack-h"><button type="button" class="btn small primary" data-act="leituraAnexarEm" data-id="${esc(dup.id)}">Só anexar o arquivo nesse registro</button><button type="button" class="btn small ghost" data-act="leituraIgnorarDup">É outra atividade</button></div></div>` : ''}
+      ${preenchidos.length ? `<p class="small"><strong>Preenchi a partir do arquivo:</strong> ${preenchidos.map(k => esc(rot[k] || k)).join(', ')}. Confira os campos marcados.</p>` : '<p class="small">Não consegui identificar os campos. Preencha abaixo; o arquivo será guardado como comprovante.</p>'}
+      ${faltam.length ? `<div class="perguntas"><p class="small"><strong>Preciso que você me diga:</strong></p><ul>${faltam.map(([k, p]) => `<li><button type="button" class="pergunta" data-act="irCampo" data-k="${k}">${esc(p)}</button></li>`).join('')}</ul></div>` : ''}
+      ${ex.avisos.map(a => `<p class="small muted">${esc(a)}</p>`).join('')}
+      <p class="small muted">Ao salvar, o arquivo vira o comprovante e vai para o Drive.</p>`;
+    for (const [k] of faltam) { const el = document.getElementById('f_' + k); const w = el ? el.closest('.field') : document.getElementById('f_' + k); if (w) w.classList.add('falta'); }
+    editCtx.leitura = ex;
+  } catch (e) {
+    box.hidden = false;
+    box.innerHTML = `<p class="small"><strong>Não consegui ler o arquivo.</strong> ${esc(e.message || '')}</p><p class="small muted">Você ainda pode preencher à mão; o arquivo será guardado como comprovante.</p>`;
   }
 }
 
@@ -1070,7 +1283,6 @@ function vHoje() {
   }
   const pend = pendencias();
   const p = pend[0];
-  const semana = proximosDias(7);
   const it = intersticio();
   const noInt = live('atividades').filter(a => noPeriodo(a, it.ini, it.fim) && a.comprovanteStatus !== 'Não se aplica' && (daysUntil(a.data) ?? 0) <= 0);
   const ok = noInt.filter(a => a.comprovanteStatus === 'Arquivado').length;
@@ -1087,11 +1299,8 @@ function vHoje() {
     ${pend.length > 1 ? `<a class="btn ghost big" href="#foco">Entrar no modo foco</a><span class="small muted fila">${pend.length - 1 <= 5 ? `Depois desta: mais ${pend.length - 1}.` : 'Há mais na fila. Sem pressa.'}</span>` : ''}
   </section>` : `<section class="ticket ok"><span class="carimbo">Tudo em dia</span><h2 class="next-title">Nada pendente.</h2><p class="small muted">Quando fizer algo novo, toque na sombrinha para registrar.</p></section>`}
 
-  <section class="bloco">
-    <h2 class="bloco-titulo">Próximos 7 dias</h2>
-    ${semana.length ? `<ol class="dias">${semana.map(x => { const d = parseDate(x.data); return `<li><button type="button" ${x.col ? `data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"` : 'data-act="irCursos"'}><span class="dnum">${d.getDate()}</span><span class="dsem">${esc(daysUntil(x.data) === 0 ? 'hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''))}</span><span class="dtxt"><span class="dot ${x.cls || eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`; }).join('')}</ol>` : '<p class="small muted">Nada agendado.</p>'}
-    <a class="seta" href="#agenda">Ver o mês inteiro na agenda →</a>
-  </section>
+  ${calendarioHTML()}
+  <a class="seta" href="#agenda">Abrir agenda com os próximos 30 dias →</a>
   ${(() => { const pb = probatorio(); const pdi = live('cursos').filter(c => c.obrigatorio && c.situacao !== 'Concluído'); return today() > pb.fim ? '' : `<a class="bloco prob-mini" href="#cursos"><span class="eyebrow">Estágio probatório</span><h2 class="bloco-titulo">${pb.atual ? pb.atual.n + 'º ciclo' : 'Homologação'} · mês ${pb.mes} de 36</h2><span class="prog" aria-hidden="true"><span style="width:${pb.pct}%"></span></span><p class="small muted">${pdi.length ? pdi.length + ' curso' + (pdi.length > 1 ? 's' : '') + ' exigido' + (pdi.length > 1 ? 's' : '') + ' em aberto.' : 'Cursos exigidos em dia.'}</p><span class="seta">Ver cursos e prazos →</span></a>`; })()}
 
   <a class="bloco anel-bloco" href="#dossie">
@@ -1241,6 +1450,7 @@ function vLista(col) {
   };
   return `
   <div class="view-head">${back}<h1 class="titulo-secao">${esc(SCHEMAS[col].titulo)}</h1><p>${esc(INTRO[col])}</p></div>
+  <button type="button" class="btn primary" data-act="novo">${esc(SCHEMAS[col].novo)}</button>
   <div class="list ${col === 'orientandos' ? 'pessoas' : ''}">${ativos.map(card).join('') || '<div class="empty">Nada cadastrado. Toque na sombrinha para adicionar.</div>'}</div>
   ${outros.length ? `<details class="arquivo"><summary>Concluídos e desligados (${outros.length})</summary><div class="list">${outros.map(card).join('')}</div></details>` : ''}`;
 }
@@ -1660,7 +1870,9 @@ function openForm(col, id, preset) {
   const vals = Object.assign({}, preset || {}, rec || {});
   if (!rec && col === 'atividades') vals.data = isoDay(new Date());
   const basicos = sch.fields.filter(f => f.basic), extras = sch.fields.filter(f => !f.basic);
-  let html = camposHTML(basicos, vals);
+  let html = '';
+  if (!rec && col === 'atividades') html += `<div class="ler-arquivo"><button type="button" class="btn ler" data-act="lerArquivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg><span><strong>Tem um print ou PDF?</strong><br><span class="small">Envie e eu preencho o que der para ler.</span></span></button><input type="file" id="fileLeitura" accept="image/*,application/pdf" hidden><div id="leitura" class="leitura" hidden aria-live="polite"></div></div>`;
+  html += camposHTML(basicos, vals);
   if (extras.length) html += `<details class="more"${rec ? ' open' : ''}><summary>${rec ? 'Detalhes' : 'Mais detalhes (opcional)'}</summary><div class="more-body">${camposHTML(extras, vals)}</div></details>`;
   if (col === 'atividades') html += `<datalist id="dl-categoria"></datalist>`;
   $('#modalTitle').textContent = rec ? sch.editar : sch.novo;
@@ -1682,6 +1894,7 @@ function closeForm() { const d = $('#modal'); if (d.open) d.close(); editCtx = n
 async function submitForm() {
   if (!editCtx) return;
   const { col, id } = editCtx;
+  const arquivo = editCtx.arquivo || null;
   const sch = SCHEMAS[col];
   const base = id ? Object.assign({}, S[col].find(r => r.id === id)) : { id: uid(), criado: now() };
   let ok = true;
@@ -1708,6 +1921,16 @@ async function submitForm() {
   upsert(col, base);
   closeForm();
   await commit();
+  if (arquivo && col === 'atividades') {
+    if (hasToken() && navigator.onLine) { anexarId = base.id; arquivoCtx = null; await uploadComprovante(arquivo); }
+    else toast('Registrado. Para guardar o arquivo no Drive, toque em Sincronizar e depois em "Anexar comprovante".', 8000);
+    return;
+  }
+  if (arquivo && col === 'cursos') {
+    if (hasToken() && navigator.onLine) await enviarArquivoGenerico({ col: 'cursos', id: base.id }, arquivo);
+    else toast('Curso salvo. Conecte o Drive para guardar o certificado.', 7000);
+    return;
+  }
   if (col === 'atividades' && !id && base.comprovanteStatus === 'Pendente' && (daysUntil(base.data) ?? 0) <= 0) {
     toast('Registrado. Já tem o comprovante?', 8000, { label: 'Anexar agora', fn: () => startAnexar(base.id) });
   } else toast(id ? 'Alterações salvas.' : 'Registrado.');
@@ -1777,6 +2000,21 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'foto') { const i = $('#fileFoto'); i.value = ''; i.click(); }
   else if (act === 'apagar') { ev.preventDefault(); apagar(t.dataset.col, t.dataset.id); }
   else if (act === 'diaAgenda') { agendaSel = t.dataset.d; render(); }
+  else if (act === 'novoCompromisso') { prepAgenda(); openForm('compromissos', null, { data: agendaSel }); }
+  else if (act === 'lerArquivo') { const i = $('#fileLeitura'); if (i) { i.value = ''; i.click(); } }
+  else if (act === 'irCampo') { const el = document.getElementById('f_' + t.dataset.k) || document.querySelector(`#modalBody input[name="${t.dataset.k}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => el.focus(), 250); } }
+  else if (act === 'leituraIgnorarDup') { const a = t.closest('.leitura-alerta'); if (a) a.remove(); }
+  else if (act === 'leituraAnexarEm') {
+    const f = editCtx && editCtx.arquivo; const alvo = t.dataset.id; closeForm();
+    if (!f) return;
+    if (!hasToken()) { const ok = await connect(); if (!ok) return; }
+    anexarId = alvo; arquivoCtx = null; await uploadComprovante(f);
+  }
+  else if (act === 'leituraCurso') {
+    const f = editCtx && editCtx.arquivo; const sug = editCtx && editCtx.leitura && editCtx.leitura.curso; closeForm();
+    openForm('cursos', null, Object.assign({ certificadoStatus: 'Pendente' }, sug || {}));
+    if (editCtx) editCtx.arquivo = f;
+  }
   else if (act === 'mesAgenda') {
     const n = Number(t.dataset.n);
     if (n === 0) { const h = today(); agendaMes = new Date(h.getFullYear(), h.getMonth(), 1); agendaSel = isoDay(h); }
@@ -1851,6 +2089,7 @@ document.addEventListener('change', (ev) => {
     else uploadComprovante(ev.target.files[0]);
   }
   else if (id === 'fileFoto') salvarFoto(ev.target.files[0]);
+  else if (id === 'fileLeitura') lerArquivoNoForm(ev.target.files[0]);
   else if (id === 'fileBackup') {
     const f = ev.target.files[0]; if (!f) return;
     f.text().then(async txt => {
@@ -1864,7 +2103,7 @@ document.addEventListener('change', (ev) => {
   }
 });
 $('#modalForm').addEventListener('submit', (ev) => { ev.preventDefault(); submitForm(); });
-$('#modal').addEventListener('close', () => { editCtx = null; });
+$('#modal').addEventListener('close', () => { if (!$('#modal').open) editCtx = null; });
 window.addEventListener('hashchange', () => { render(); $('#view').focus({ preventScroll: true }); window.scrollTo(0, 0); });
 window.addEventListener('online', () => { updateSyncUI(); if (L.dirty) scheduleSync(); });
 window.addEventListener('offline', updateSyncUI);

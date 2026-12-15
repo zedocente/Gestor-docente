@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -936,6 +936,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /* ---------- Início ---------- */
 (async function boot() {
   await load();
+  // Pede ao navegador para não apagar os dados locais por falta de uso (ex.: limpeza de 7 dias do Safari).
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) {}
   setStatus(L.dirty ? 'pending' : 'idle');
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.5.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -37,7 +37,7 @@ const CATEGORIAS = {
   'Palestras e eventos': ['Apresentação de trabalho', 'Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
   'Funcional': ['Portaria', 'Título acadêmico', 'Avaliação de desempenho', 'Progressão', 'Estágio probatório']
 };
-const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas', 'cursos', 'compromissos', 'disciplinas', 'materiais', 'programas', 'editais', 'convites', 'funcional'];
+const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas', 'cursos', 'compromissos', 'disciplinas', 'materiais', 'programas', 'editais', 'convites', 'funcional', 'trocas'];
 
 // basic: aparece logo no formulário. O resto fica em "Mais detalhes", para registrar rápido.
 const SCHEMAS = {
@@ -69,6 +69,7 @@ const SCHEMAS = {
       { k: 'proximoMarco', label: 'Próximo passo', type: 'text', basic: true, ph: 'Ex.: entregar texto de qualificação' },
       { k: 'prazoMarco', label: 'Até quando?', type: 'date', basic: true },
       { k: 'programa', label: 'Programa ou curso', type: 'text' },
+      { k: 'email', label: 'E-mail', type: 'email', hint: 'Usado para buscar os anexos dele(a) no seu Gmail.' },
       { k: 'tema', label: 'Tema ou título provisório', type: 'text' },
       { k: 'ingresso', label: 'Ingresso', type: 'date', half: true },
       { k: 'prazoDefesa', label: 'Prazo final de defesa', type: 'date', half: true },
@@ -164,6 +165,19 @@ const SCHEMAS = {
       { k: 'cargaHoraria', label: 'Carga horária (h)', type: 'number', half: true },
       { k: 'pasta', label: 'Link da pasta no Drive', type: 'text', hint: 'Opcional: a pasta onde você já guarda os arquivos desta disciplina.' },
       { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  trocas: {
+    titulo: 'Histórico de documentos', novo: 'Registrar troca de arquivo', editar: 'Editar troca de arquivo',
+    fields: [
+      { k: 'titulo', label: 'O que é este arquivo?', type: 'text', req: true, basic: true, ph: 'Ex.: Projeto de qualificação, versão 2' },
+      { k: 'direcao', label: 'Quem enviou?', type: 'chips', options: ['Recebi', 'Enviei'], req: true, basic: true },
+      { k: 'etapa', label: 'Etapa', type: 'chips', options: ['Projeto', 'Qualificação', 'Dissertação ou tese', 'TCC', 'Artigo', 'Documento', 'Outro'], basic: true },
+      { k: 'data', label: 'Data', type: 'date', req: true, basic: true, half: true },
+      { k: 'status', label: 'Leitura', type: 'select', options: ['Para ler', 'Lido e devolvido', 'Só registro'], half: true, basic: true },
+      { k: 'link', label: 'Link do arquivo ou da mensagem', type: 'text', hint: 'Do Drive ou do Gmail (abra a mensagem e copie o endereço).' },
+      { k: 'arquivoNome', label: 'Nome do arquivo', type: 'text' },
+      { k: 'obs', label: 'Anotações sobre esta versão', type: 'textarea', ph: 'O que mudou, o que você pediu, o que ficou pendente...' }
     ]
   },
   programas: {
@@ -1408,6 +1422,114 @@ function pendenciasExtras(add) {
   }
 }
 
+/* ---------- Histórico de documentos de cada orientando ---------- */
+const PASTA_ORIENTACOES = '05 Orientações';
+let oriAtual = null, oriEtapa = '';
+const ETAPAS = ['Projeto', 'Qualificação', 'Dissertação ou tese', 'TCC', 'Artigo', 'Documento', 'Outro'];
+function trocasDe(oid) { return live('trocas').filter(t => t.orientandoId === oid).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criado || '').localeCompare(a.criado || '')); }
+function emailDe(o) { if (o.email) return o.email; const t = trocasDe(o.id).find(x => x.email); return t ? t.email : ''; }
+function driveIdDe(link) { const m = String(link || '').match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/); return m ? (m[1] || m[2]) : ''; }
+function linkGmail(o) {
+  const e = emailDe(o);
+  const q = e ? `has:attachment {from:${e} to:${e}}` : `has:attachment "${o.nome.split(' ').slice(0, 2).join(' ')}"`;
+  const conta = (S.config && S.config.gmailConta) || '';
+  return `https://mail.google.com/mail/${conta ? '?authuser=' + encodeURIComponent(conta) : 'u/0/'}#search/${encodeURIComponent(q)}`;
+}
+function vOrientando() {
+  const o = live('orientandos').find(x => x.id === oriAtual);
+  if (!o) return `<div class="view-head"><a class="small" href="#orientandos">‹ Orientandos</a><h1 class="titulo-secao">Orientando não encontrado</h1></div>`;
+  const ts = trocasDe(o.id);
+  const etapas = ETAPAS.filter(e => ts.some(t => t.etapa === e));
+  if (oriEtapa && !etapas.includes(oriEtapa)) oriEtapa = '';
+  const vis = oriEtapa ? ts.filter(t => t.etapa === oriEtapa) : ts;
+  const paraLer = ts.filter(t => t.status === 'Para ler').length;
+  const item = t => {
+    const did = t.driveId || driveIdDe(t.link);
+    const daGmail = /mail\.google\.com/.test(t.link || '');
+    return `<li class="troca ${t.direcao === 'Enviei' ? 'enviei' : 'recebi'}">
+      <span class="tr-seta" aria-hidden="true">${t.direcao === 'Enviei' ? '→' : '←'}</span>
+      <div class="tr-corpo">
+        <span class="ev-meta">${esc(fmtDate(t.data))} · ${t.direcao === 'Enviei' ? 'Você enviou' : 'Você recebeu'}${t.etapa ? ' · ' + esc(t.etapa) : ''}</span>
+        <span class="ev-tit">${esc(t.titulo)}</span>
+        ${t.arquivoNome ? `<span class="ev-meta">${esc(t.arquivoNome)}</span>` : ''}
+        ${t.obs ? `<span class="small muted">${esc(t.obs)}</span>` : ''}
+        <span class="tags">${t.status === 'Para ler' ? '<span class="tag warn">Para ler</span>' : t.status === 'Lido e devolvido' ? '<span class="tag ok">Devolvido</span>' : ''}</span>
+        <span class="ev-acoes">
+          ${t.link ? `<a class="btn small ${did || daGmail ? '' : 'primary'}" href="${esc(t.link)}" target="_blank" rel="noopener">${daGmail ? 'Abrir no e-mail' : 'Abrir'}</a>` : ''}
+          ${did ? `<a class="btn small" href="https://drive.google.com/uc?export=download&id=${esc(did)}" target="_blank" rel="noopener">Baixar</a>` : ''}
+          ${t.status === 'Para ler' ? `<button class="btn small primary" type="button" data-act="trocaLida" data-id="${esc(t.id)}">Já devolvi</button>` : ''}
+          ${t.direcao === 'Recebi' ? `<button class="btn small" type="button" data-act="trocaResponder" data-id="${esc(t.id)}">Enviar minha correção</button>` : ''}
+          <button class="btn small ghost" type="button" data-act="editar" data-col="trocas" data-id="${esc(t.id)}">Editar</button>
+          <button class="btn small ghost danger" type="button" data-act="apagar" data-col="trocas" data-id="${esc(t.id)}">Excluir</button>
+        </span>
+      </div></li>`;
+  };
+  return `
+  <div class="view-head"><a class="small" href="#orientandos">‹ Orientandos</a><h1 class="titulo-secao">${esc(o.nome)}</h1><p>${esc([o.nivel, o.programa, o.fase].filter(Boolean).join(' · '))}</p></div>
+  ${o.proximoMarco ? `<p class="small"><strong>Próximo passo:</strong> ${esc(o.proximoMarco)}${o.prazoMarco ? ' · ' + esc(quando(o.prazoMarco)) : ''}</p>` : ''}
+  <section class="panel trocas-acoes">
+    <span class="eyebrow">Adicionar ao histórico</span>
+    <div class="grade-acoes">
+      <button type="button" class="btn primary" data-act="trocaUpload">Enviar do aparelho</button>
+      <button type="button" class="btn" data-act="trocaDrive">Buscar no Drive</button>
+      <a class="btn" href="${esc(linkGmail(o))}" target="_blank" rel="noopener">Buscar no e-mail</a>
+      <button type="button" class="btn ghost" data-act="novo">Registrar sem arquivo</button>
+    </div>
+    <p class="small muted">"Buscar no e-mail" abre o seu Gmail já filtrado pelas mensagens com anexo de ${esc(o.nome.split(' ')[0])}. Baixe o anexo e use "Enviar do aparelho", ou copie o link da mensagem e registre.</p>
+  </section>
+  ${paraLer ? `<p class="small"><strong>${paraLer} arquivo${paraLer === 1 ? '' : 's'} esperando sua leitura.</strong></p>` : ''}
+  ${etapas.length > 1 ? `<div class="chips scroll"><button type="button" class="chip-btn" data-act="oriEtapa" data-e="" aria-pressed="${!oriEtapa}">Tudo (${ts.length})</button>${etapas.map(e => `<button type="button" class="chip-btn" data-act="oriEtapa" data-e="${esc(e)}" aria-pressed="${oriEtapa === e}">${esc(e)} (${ts.filter(t => t.etapa === e).length})</button>`).join('')}</div>` : ''}
+  ${vis.length ? `<ol class="trocas">${vis.map(item).join('')}</ol>` : '<div class="empty">Nenhuma troca registrada ainda.</div>'}`;
+}
+
+async function trocaUpload(preset) {
+  if (!navigator.onLine) { toast('Para enviar arquivos é preciso internet.'); return; }
+  if (!hasToken()) { const ok = await connect(); if (ok) toast('Conectado ao Google. Toque no botão de novo.'); return; }
+  arquivoCtx = { col: 'trocas', orientandoId: oriAtual, preset: preset || null };
+  const inp = $('#fileComprovante'); inp.value = ''; inp.click();
+}
+async function enviarArquivoTroca(ctx, file) {
+  if (!file) return;
+  if (file.size > 40 * 1024 * 1024) { toast('Arquivo acima de 40 MB. Reduza e tente de novo.'); return; }
+  const o = live('orientandos').find(x => x.id === ctx.orientandoId); if (!o) return;
+  toast('Enviando para o Drive...', 15000);
+  try {
+    const raiz = await ensureFolder(PASTA_ORIENTACOES);
+    const pasta = await ensureSubfolder(raiz, o.nome);
+    const r = await multipartUpload({ name: file.name, parents: [pasta] }, file, file.type || 'application/octet-stream');
+    toast('Arquivo no Drive. Agora diga o que é.', 4000);
+    openForm('trocas', null, Object.assign({ orientandoId: o.id, data: isoDay(today()), direcao: 'Recebi', status: 'Para ler', titulo: file.name.replace(/\.[a-z0-9]+$/i, ''), arquivoNome: file.name, link: r.webViewLink || '', driveId: r.id, origem: 'Aparelho' }, ctx.preset || {}));
+  } catch (e) {
+    if (e.status === 404) { L.folders = {}; await saveLocal(); }
+    toast(e.status === 401 ? 'A sessão do Google expirou. Tente de novo.' : 'O envio falhou. Tente de novo.', 5000);
+  }
+}
+
+/* Busca no Drive, dentro do app */
+async function abrirBuscaDrive() {
+  if (!navigator.onLine) { toast('Sem internet.'); return; }
+  if (!hasToken()) { const ok = await connect(); if (ok) toast('Conectado ao Google. Toque no botão de novo.'); return; }
+  const o = live('orientandos').find(x => x.id === oriAtual); if (!o) return;
+  const dlg = $('#buscaDlg');
+  $('#buscaTermo').value = o.nome.split(' ')[0];
+  $('#buscaRes').innerHTML = '';
+  $('#buscaTermo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); buscarDrive(); } };
+  dlg.showModal();
+  buscarDrive();
+}
+async function buscarDrive() {
+  const termo = $('#buscaTermo').value.trim();
+  const out = $('#buscaRes');
+  if (termo.length < 2) { out.innerHTML = '<p class="small muted">Digite pelo menos 2 letras.</p>'; return; }
+  out.innerHTML = '<p class="small"><span class="spin"></span> Procurando no Drive...</p>';
+  try {
+    const q = `(name contains '${qEsc(termo)}' or fullText contains '${qEsc(termo)}') and trashed=false and mimeType != '${FOLDER_MIME}'`;
+    const r = await api(DRIVE + '/files?q=' + encodeURIComponent(q) + '&fields=files(id,name,mimeType,modifiedTime,webViewLink)&orderBy=modifiedTime desc&pageSize=25&spaces=drive');
+    const fs = r.files || [];
+    out.innerHTML = fs.length ? fs.map(f => `<button type="button" class="resultado" data-act="usarDrive" data-id="${esc(f.id)}" data-nome="${esc(f.name)}" data-link="${esc(f.webViewLink || '')}" data-mod="${esc((f.modifiedTime || '').slice(0, 10))}"><strong>${esc(f.name)}</strong><span class="small muted">Modificado em ${esc(fmtDate((f.modifiedTime || '').slice(0, 10)))}</span></button>`).join('') : '<p class="small muted">Nada encontrado. Tente outra palavra do nome do arquivo.</p>';
+  } catch (e) { out.innerHTML = `<p class="small">${e.status === 401 ? 'A sessão do Google expirou. Feche e tente de novo.' : 'A busca falhou. Tente de novo.'}</p>`; }
+}
+
 /* ---------- Cálculos ---------- */
 function intersticio() {
   const ini = parseDate(S.config.inicioIntersticio) || parseDate('2025-08-01');
@@ -1499,6 +1621,11 @@ function pendencias() {
       titulo: `${o.nome}: sem prazos cadastrados`, sub: 'Defina o próximo marco e a data.', acoes: [['editar', 'Completar dados']] });
   }
   pendenciasExtras(add);
+  for (const tr of live('trocas')) {
+    if (tr.status !== 'Para ler') continue;
+    const d = daysUntil(tr.data); const o = live('orientandos').find(x => x.id === tr.orientandoId);
+    if (o && d !== null && d <= -7) add({ tipo: 'paraLer', ord: 2, nivel: d <= -14 ? 'crit' : 'warn', col: 'trocas', id: tr.id, eixo: 'Orientação', titulo: `${o.nome.split(' ')[0]} espera sua leitura`, sub: `${tr.titulo} · recebido há ${-d} dias`, acoes: [['abrirOri', 'Abrir histórico'], ['trocaLida', 'Já devolvi']] });
+  }
   return out.sort((a, b) => a.ord - b.ord);
 }
 
@@ -1544,8 +1671,8 @@ function rotuloDia(s) {
 }
 
 /* ---------- Renderização ---------- */
-const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config', 'agenda', 'cursos', 'materiais', 'disciplina', 'relatorio', 'posgrad', 'editais', 'convites', 'funcional'];
-const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais', agenda: 'mais', cursos: 'mais', materiais: 'mais', disciplina: 'mais', relatorio: 'mais', posgrad: 'mais', editais: 'mais', convites: 'mais', funcional: 'mais' };
+const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config', 'agenda', 'cursos', 'materiais', 'disciplina', 'relatorio', 'posgrad', 'editais', 'convites', 'funcional', 'orientando'];
+const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais', agenda: 'mais', cursos: 'mais', materiais: 'mais', disciplina: 'mais', relatorio: 'mais', posgrad: 'mais', editais: 'mais', convites: 'mais', funcional: 'mais', orientando: 'orientandos' };
 let filtro = { q: '', eixo: '', modo: 'todas' };
 let dossiePeriodo = null;
 let focoPulados = new Set();
@@ -1553,12 +1680,13 @@ let focoPulados = new Set();
 function currentView() {
   let h = location.hash.replace('#', '');
   if (h === 'inicio') h = 'hoje';
+  if (h.startsWith('orientando/')) { oriAtual = decodeURIComponent(h.slice(11)); return 'orientando'; }
   if (h.startsWith('disciplina/')) { discAtual = decodeURIComponent(h.slice(11)); return 'disciplina'; }
-  return VIEWS.includes(h) && h !== 'disciplina' ? h : 'hoje';
+  return VIEWS.includes(h) && h !== 'disciplina' && h !== 'orientando' ? h : 'hoje';
 }
 function colDaView() {
   const v = currentView();
-  return ({ orientandos: 'orientandos', projetos: 'projetos', producao: 'producao', metas: 'metas', cursos: 'cursos', agenda: 'compromissos', materiais: 'materiais', disciplina: 'materiais', posgrad: 'programas', editais: 'editais', convites: 'convites', funcional: 'funcional', relatorio: 'atividades' })[v] || 'atividades';
+  return ({ orientandos: 'orientandos', projetos: 'projetos', producao: 'producao', metas: 'metas', cursos: 'cursos', agenda: 'compromissos', materiais: 'materiais', disciplina: 'materiais', posgrad: 'programas', editais: 'editais', convites: 'convites', funcional: 'funcional', relatorio: 'atividades', orientando: 'trocas' })[v] || 'atividades';
 }
 function render() {
   if (!S) return;
@@ -1573,7 +1701,7 @@ function render() {
     hoje: vHoje, atividades: vAtividades, orientandos: () => vLista('orientandos'), foco: vFoco, dossie: vDossie, mais: vMais,
     projetos: () => vLista('projetos'), producao: () => vLista('producao'), metas: () => vLista('metas'), config: vConfig,
     agenda: vAgenda, cursos: vCursos, materiais: vMateriais, disciplina: vDisciplina,
-    relatorio: vRelatorio, posgrad: vPosgrad, editais: vEditais, convites: vConvites, funcional: vFuncional
+    relatorio: vRelatorio, posgrad: vPosgrad, editais: vEditais, convites: vConvites, funcional: vFuncional, orientando: vOrientando
   })[v]();
   const view = $('#view');
   view.innerHTML = html;
@@ -1584,7 +1712,7 @@ function render() {
   if (meta && cor) meta.setAttribute('content', cor);
   updateSyncUI();
 }
-const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos', agenda: 'agen', cursos: 'dos', materiais: 'mat', disciplina: 'mat', relatorio: 'dos', posgrad: 'ori', editais: 'ativ', convites: 'agen', funcional: 'hoje' };
+const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos', agenda: 'agen', cursos: 'dos', materiais: 'mat', disciplina: 'mat', relatorio: 'dos', posgrad: 'ori', editais: 'ativ', convites: 'agen', funcional: 'hoje', orientando: 'ori' };
 let ultimaView = null;
 
 // Pequena comemoração ao concluir algo (desligada para quem prefere menos movimento).
@@ -1773,7 +1901,7 @@ const CARDS = {
       sub: [o.nivel, o.programa].filter(Boolean).join(' · '),
       tags: [tagStatus(o.situacao), o.fase ? `<span class="tag plain">${esc(o.fase)}</span>` : '',
         o.situacao === 'Ativo' && d !== null ? `<span class="tag ${d < 0 ? 'crit' : d <= 14 ? 'warn' : 'plain'}">${esc((o.proximoMarco || 'Marco') + ': ' + quando(o.prazoMarco))}</span>` : ''],
-      body: [o.fase === 'Correções finais' ? `<button class="btn small primary" type="button" data-act="correcoesOk" data-col="orientandos" data-id="${esc(o.id)}">Correções aprovadas: concluir orientação</button>` : '', o.tema ? `<p class="small"><strong>Tema:</strong> ${esc(o.tema)}</p>` : '', o.prazoDefesa ? `<p class="small"><strong>Defesa:</strong> ${esc(fmtDate(o.prazoDefesa))}</p>` : '']
+      body: [(() => { const ts = trocasDe(o.id); const u = ts[0]; const pl = ts.filter(t => t.status === 'Para ler').length; return `<a class="btn small primary" href="#orientando/${esc(o.id)}">Histórico de documentos (${ts.length})</a>${u ? `<p class="small muted">Última troca: ${u.direcao === 'Enviei' ? 'você enviou' : 'você recebeu'} em ${esc(fmtDate(u.data))}${pl ? ` · <strong>${pl} para ler</strong>` : ''}</p>` : ''}`; })(), o.fase === 'Correções finais' ? `<button class="btn small primary" type="button" data-act="correcoesOk" data-col="orientandos" data-id="${esc(o.id)}">Correções aprovadas: concluir orientação</button>` : '', o.tema ? `<p class="small"><strong>Tema:</strong> ${esc(o.tema)}</p>` : '', o.prazoDefesa ? `<p class="small"><strong>Defesa:</strong> ${esc(fmtDate(o.prazoDefesa))}</p>` : '']
     };
   },
   projetos: p => ({
@@ -2265,6 +2393,7 @@ function presetDaView() {
   if (v === 'disciplina') { const d = live('disciplinas').find(x => x.id === discAtual); return { disciplinaId: discAtual, semestre: d && d.semestre || '' }; }
   if (v === 'cursos') return { obrigatorio: false };
   if (v === 'convites') return { recebido: isoDay(today()) };
+  if (v === 'orientando') return { orientandoId: oriAtual, data: isoDay(today()), direcao: 'Recebi', status: 'Só registro' };
   return {};
 }
 function openForm(col, id, preset) {
@@ -2273,6 +2402,7 @@ function openForm(col, id, preset) {
   editCtx = { col, id: rec ? rec.id : null };
   armedDelete = false;
   const vals = Object.assign({}, preset || {}, rec || {});
+  if (!rec) editCtx.extra = Object.assign({}, preset || {});
   if (!rec && col === 'atividades') vals.data = isoDay(new Date());
   const basicos = sch.fields.filter(f => f.basic), extras = sch.fields.filter(f => !f.basic);
   let html = '';
@@ -2301,7 +2431,7 @@ async function submitForm() {
   const { col, id } = editCtx;
   const arquivo = editCtx.arquivo || null;
   const sch = SCHEMAS[col];
-  const base = id ? Object.assign({}, S[col].find(r => r.id === id)) : { id: uid(), criado: now() };
+  const base = id ? Object.assign({}, S[col].find(r => r.id === id)) : Object.assign({}, editCtx.extra || {}, { id: uid(), criado: now() });
   let ok = true;
   for (const f of sch.fields) {
     let v, wrap;
@@ -2426,6 +2556,18 @@ document.addEventListener('click', async (ev) => {
     else { agendaMes = new Date(agendaMes.getFullYear(), agendaMes.getMonth() + n, 1); agendaSel = isoDay(agendaMes); }
     render();
   }
+  else if (act === 'abrirOri') { const r = S.trocas.find(x => x.id === t.dataset.id); if (r) location.hash = 'orientando/' + r.orientandoId; }
+  else if (act === 'trocaUpload') trocaUpload();
+  else if (act === 'trocaDrive') abrirBuscaDrive();
+  else if (act === 'buscaIr') buscarDrive();
+  else if (act === 'buscaFechar') $('#buscaDlg').close();
+  else if (act === 'usarDrive') {
+    $('#buscaDlg').close();
+    openForm('trocas', null, { orientandoId: oriAtual, data: t.dataset.mod || isoDay(today()), direcao: 'Recebi', status: 'Só registro', titulo: t.dataset.nome.replace(/\.[a-z0-9]+$/i, ''), arquivoNome: t.dataset.nome, link: t.dataset.link, driveId: t.dataset.id, origem: 'Drive' });
+  }
+  else if (act === 'trocaLida') mudar('trocas', t.dataset.id, { status: 'Lido e devolvido', devolvido: isoDay(today()) }, 'Marcado como devolvido.');
+  else if (act === 'trocaResponder') { const r = S.trocas.find(x => x.id === t.dataset.id); if (r) trocaUpload({ direcao: 'Enviei', status: 'Só registro', etapa: r.etapa || '', respostaA: r.id, titulo: 'Minhas correções: ' + r.titulo }); }
+  else if (act === 'oriEtapa') { oriEtapa = t.dataset.e; render(); }
   else if (act === 'convAceitar') aceitarConvite(t.dataset.id);
   else if (act === 'convRecusar') mudar('convites', t.dataset.id, { situacao: 'Recusado', respondido: isoDay(today()) }, 'Recusado. Tempo protegido.');
   else if (act === 'salvarLimite') { const v = Number($('#cLimite').value); if (!(v > 0)) { toast('Informe um número.'); return; } S.config = Object.assign({}, S.config, { limiteConvites: v, upd: now() }); await commit('Limite salvo.'); }
@@ -2501,7 +2643,7 @@ document.addEventListener('change', (ev) => {
     const p = periodoDossie(); p[id === 'dIni' ? 'ini' : 'fim'] = ev.target.value; render();
   }
   else if (id === 'fileComprovante') {
-    if (arquivoCtx) { const c = arquivoCtx; arquivoCtx = null; enviarArquivoGenerico(c, ev.target.files[0]); }
+    if (arquivoCtx) { const c = arquivoCtx; arquivoCtx = null; if (c.col === 'trocas') enviarArquivoTroca(c, ev.target.files[0]); else enviarArquivoGenerico(c, ev.target.files[0]); }
     else uploadComprovante(ev.target.files[0]);
   }
   else if (id === 'fileFoto') salvarFoto(ev.target.files[0]);

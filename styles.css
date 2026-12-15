@@ -446,3 +446,21 @@ table.resumo { width: 100%; border-collapse: collapse; }
 table.resumo td { padding: 8px 4px; border-bottom: 1px solid var(--tinta-borda, var(--hair)); }
 table.resumo td:last-child { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .rel-texto { white-space: pre-wrap; font-family: var(--body); font-size: .85rem; line-height: 1.5; margin: 10px 0 0; max-height: 60vh; overflow: auto; }
+/* v3.5: histórico de documentos por orientando */
+.trocas-acoes { display: flex; flex-direction: column; gap: 10px; }
+.grade-acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grade-acoes .btn { justify-content: center; text-align: center; min-height: 48px; }
+ol.trocas { list-style: none; margin: 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 0; border-left: 3px solid var(--c-soft); }
+.troca { display: flex; gap: 10px; padding: 12px 0 12px 0; position: relative; }
+.tr-seta { flex: none; width: 30px; height: 30px; margin-left: -18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; background: var(--card); border: 2px solid var(--c); color: var(--c-deep); }
+.troca.enviei .tr-seta { background: #8B4FD8; border-color: #8B4FD8; color: #fff; }
+.troca.recebi .tr-seta { background: #1FA347; border-color: #1FA347; color: #fff; }
+.tr-corpo { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; border-bottom: 1px solid var(--tinta-borda, var(--hair)); padding-bottom: 12px; }
+.troca:last-child .tr-corpo { border-bottom: 0; }
+.busca-linha { display: flex; gap: 8px; }
+.busca-linha input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--tinta-borda, var(--hair)); font: inherit; background: var(--paper-calmo, var(--paper)); }
+.busca-res { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 60vh; overflow: auto; }
+.resultado { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 12px; border: 1px solid var(--tinta-borda, var(--hair)); background: var(--card); cursor: pointer; font: inherit; color: var(--ink); }
+.resultado:hover, .resultado:focus-visible { border-color: var(--c); }
+#buscaDlg { width: min(560px, 94vw); border: 0; border-radius: 20px; padding: 0; background: var(--card); color: var(--ink); }
+#buscaDlg::backdrop { background: rgba(20, 18, 14, .45); }

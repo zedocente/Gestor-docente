@@ -80,7 +80,20 @@
     </div>
   </dialog>
 
-  <input type="file" id="fileComprovante" accept="image/*,application/pdf" hidden>
+  <dialog id="buscaDlg" aria-labelledby="buscaTitle">
+    <div class="lattes-wrap">
+      <div class="modal-head">
+        <h2 id="buscaTitle">Buscar no Drive</h2>
+        <button type="button" class="icon-btn" data-act="buscaFechar" aria-label="Fechar">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="busca-linha"><input id="buscaTermo" type="search" placeholder="Nome do arquivo ou palavra do texto" aria-label="Buscar"><button type="button" class="btn primary" data-act="buscaIr">Buscar</button></div>
+        <div id="buscaRes" class="busca-res" aria-live="polite"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <input type="file" id="fileComprovante" accept="image/*,application/pdf,.doc,.docx,.odt,.rtf,.txt,.ppt,.pptx,.xls,.xlsx,.zip" hidden>
   <input type="file" id="fileFoto" accept="image/*" hidden>
   <input type="file" id="fileBackup" accept="application/json,.json" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

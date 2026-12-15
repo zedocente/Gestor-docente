@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -34,7 +34,7 @@ const CATEGORIAS = {
   'Gestão': ['Comissão', 'Coordenação', 'Representação em colegiado', 'Portaria de designação', 'Câmara ou conselho'],
   'Orientação': ['Mestrado', 'Doutorado', 'Iniciação científica', 'Trabalho de conclusão de curso', 'Pós-doutorado', 'Coorientação'],
   'Bancas e pareceres': ['Banca de mestrado', 'Banca de doutorado', 'Banca de qualificação', 'Banca de TCC', 'Banca de concurso', 'Parecer para periódico', 'Parecer de projeto', 'Parecer de extensão'],
-  'Palestras e eventos': ['Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
+  'Palestras e eventos': ['Apresentação de trabalho', 'Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
   'Funcional': ['Portaria', 'Título acadêmico', 'Avaliação de desempenho', 'Progressão', 'Estágio probatório']
 };
 const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas'];
@@ -96,7 +96,7 @@ const SCHEMAS = {
     fields: [
       { k: 'titulo', label: 'Título', type: 'textarea', req: true, basic: true },
       { k: 'situacao', label: 'Situação', type: 'chips', options: ['Em elaboração', 'Submetido', 'Em avaliação', 'Em correção', 'Aceito', 'Publicado', 'Recusado'], def: 'Em elaboração', basic: true },
-      { k: 'tipo', label: 'Tipo', type: 'select', options: ['Artigo', 'Capítulo de livro', 'Livro', 'Trabalho completo em evento', 'Produto educacional', 'Outro'], req: true, half: true, basic: true },
+      { k: 'tipo', label: 'Tipo', type: 'select', options: ['Artigo', 'Capítulo de livro', 'Livro', 'Trabalho completo em evento', 'Resumo em anais de evento', 'Produto educacional', 'Outro'], req: true, half: true, basic: true },
       { k: 'ano', label: 'Ano', type: 'number', half: true, basic: true },
       { k: 'veiculo', label: 'Periódico, editora ou evento', type: 'text' },
       { k: 'dataSituacao', label: 'Data da situação', type: 'date', hint: 'Ex.: data da submissão. Serve para avisar quando a revista demora a responder.' },
@@ -630,12 +630,34 @@ function botoesAcoes(p, grande) {
     `<button type="button" class="btn ${i === 0 ? 'primary' : 'ghost'} ${grande ? 'big' : ''}" data-act="${act}" data-col="${p.col}" data-id="${esc(p.id)}">${esc(label)}</button>`).join('');
 }
 
+function cabecalhoHoje(sub) {
+  const foto = S.config && S.config.foto;
+  return `<div class="hello">
+    <button type="button" class="avatar" data-act="foto" aria-label="${foto ? 'Trocar foto' : 'Adicionar sua foto'}">
+      ${foto ? `<img src="${esc(foto)}" alt="">` : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.6"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></svg><span class="add">+</span>'}
+    </button>
+    <div class="view-head"><h1>${saudacao()}</h1><p>${esc(sub)}</p></div>
+  </div>`;
+}
+async function salvarFoto(file) {
+  if (!file) return;
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const lado = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas'); c.width = c.height = 320;
+    c.getContext('2d').drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 320, 320);
+    URL.revokeObjectURL(url);
+    S.config = Object.assign({}, S.config, { foto: c.toDataURL('image/jpeg', 0.85), upd: now() });
+    await commit('Foto salva.');
+  } catch (_) { toast('Não consegui abrir essa imagem. Tente outra foto.'); }
+}
 function saudacao() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
 function vHoje() {
   const vazio = !COLS.some(c => live(c).length);
   if (vazio) {
-    return `<div class="view-head"><h1>${saudacao()}</h1><p>Ainda não há dados neste aparelho.</p></div>
+    return `${cabecalhoHoje('Ainda não há dados neste aparelho.')}
     <section class="panel next">
       <h2>Comece conectando o Google Drive</h2>
       <p class="small">É lá que ficam seus dados e as atualizações que o Claude prepara.</p>
@@ -651,7 +673,7 @@ function vHoje() {
   const ok = noInt.filter(a => a.comprovanteStatus === 'Arquivado').length;
   const pct = noInt.length ? Math.round(ok / noInt.length * 100) : 0;
   return `
-  <div class="view-head"><h1>${saudacao()}</h1><p>${pend.length ? 'Um passo de cada vez.' : 'Nada pendente agora.'}</p></div>
+  ${cabecalhoHoje(pend.length ? 'Um passo de cada vez.' : 'Nada pendente agora.')}
 
   ${p ? `<section class="panel next ${p.nivel}">
     <span class="eyebrow">Próximo passo</span>
@@ -1062,7 +1084,7 @@ function lattesInfo(col, r) {
         add('Título', r.descricao); add('Ano', ano(r.data)); add('Instituição promotora', r.local); add('Tipo', 'Congresso');
       } else {
         onde = 'Produção técnica › Apresentação de trabalho e palestra';
-        add('Natureza', /mesa/i.test(c) ? 'Outra (mesa-redonda)' : 'Conferência ou palestra');
+        add('Natureza', /apresentação de trabalho|comunicação/i.test(c) ? 'Comunicação' : /mesa/i.test(c) ? 'Outra (mesa-redonda)' : 'Conferência ou palestra');
         add('Título', r.descricao); add('Ano', ano(r.data)); add('Nome do evento', r.local); add('País', 'Brasil'); add('Idioma', 'Português');
       }
     } else if (r.eixo === 'Funcional') {
@@ -1073,6 +1095,17 @@ function lattesInfo(col, r) {
       add('Descrição', r.descricao); add('Ano', ano(r.data)); add('Local', r.local); add('Papel', r.papel);
     }
   } else if (col === 'producao') {
+    if (/resumo|trabalho completo/i.test(r.tipo || '')) {
+      const resumo = /resumo/i.test(r.tipo);
+      onde = 'Produção bibliográfica › Trabalhos publicados em anais de eventos';
+      add('Natureza', resumo ? 'Resumo' : 'Completo');
+      add('Título do trabalho', r.titulo); add('Ano do trabalho', r.ano); add('Nome do evento', (r.veiculo || '').split(',')[0]);
+      add('Cidade do evento', r.cidade); add('Título dos anais', r.anais);
+      const aut = ((r.obs || '').match(/Autoria:\s*([^.]+)\./) || [])[1]; add('Autores', aut);
+      add('Idioma', 'Português'); add('País', 'Brasil');
+      dica = r.situacao === 'Publicado' ? '' : 'Ainda não confirmei a publicação nos anais. O Lattes pede o título dos anais e as páginas: confira no site do evento antes de lançar.';
+      return { onde, campos, dica };
+    }
     onde = r.situacao === 'Aceito' ? 'Produção bibliográfica › Artigos aceitos para publicação' :
       r.tipo === 'Livro' ? 'Produção bibliográfica › Livros e capítulos › Livro publicado' :
       r.tipo === 'Capítulo de livro' ? 'Produção bibliográfica › Livros e capítulos › Capítulo de livro publicado' :
@@ -1284,6 +1317,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'lattesPular' && lattesCtx) { lattesCtx.i++; renderLattes(); }
   else if (act === 'lattesFechar') { $('#lattesDlg').close(); lattesCtx = null; }
   else if (act === 'dossieFiltro') { dossieSoPendentes = t.dataset.v === '1'; render(); }
+  else if (act === 'foto') { const i = $('#fileFoto'); i.value = ''; i.click(); }
   else if (act === 'irLattes') { filtro = { q: '', eixo: '', modo: 'lattes' }; location.hash = 'atividades'; render(); }
   else if (act === 'pular') { focoPulados.add(t.dataset.key); render(); }
   else if (act === 'focoReiniciar') { focoPulados = new Set(); render(); }
@@ -1325,6 +1359,7 @@ document.addEventListener('change', (ev) => {
     const p = periodoDossie(); p[id === 'dIni' ? 'ini' : 'fim'] = ev.target.value; render();
   }
   else if (id === 'fileComprovante') uploadComprovante(ev.target.files[0]);
+  else if (id === 'fileFoto') salvarFoto(ev.target.files[0]);
   else if (id === 'fileBackup') {
     const f = ev.target.files[0]; if (!f) return;
     f.text().then(async txt => {

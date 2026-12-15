@@ -1,20 +1,20 @@
 /* Gestor Docente: pensado para atenção que se dispersa fácil.
    Uma ação principal por tela, cor fixa por eixo, detalhes só quando pedidos, alvos de toque grandes. */
 :root {
-  --bg: #F3F4F1;
+  --bg: #EEF3F8;
   --surface: #FFFFFF;
-  --ink: #18212B;
-  --muted: #5B6672;
-  --line: #DDE1DC;
-  --accent: #1F5C4E;
+  --ink: #13202F;
+  --muted: #56677B;
+  --line: #D6DFE9;
+  --accent: #2C5A8C;
   --accent-ink: #FFFFFF;
-  --accent-soft: #E2EEEA;
+  --accent-soft: #E1EAF4;
   --warn: #8A5200;
   --warn-soft: #FBEFD9;
   --crit: #A3302A;
   --crit-soft: #F8E1DF;
-  --ok: #2C6E3F;
-  --ok-soft: #E1F0E4;
+  --ok: #1F6E62;
+  --ok-soft: #DDEFEC;
   --ex1: #2F6DB5; --ex1s: #E3ECF7; --ex2: #7A4FB0; --ex2s: #EEE6F7; --ex3: #2E7D4F; --ex3s: #E2F1E8;
   --ex4: #A85626; --ex4s: #F7E9DF; --ex5: #A8336A; --ex5s: #F6E2EC; --ex6: #1F7780; --ex6s: #DFF0F1;
   --ex7: #8F700C; --ex7s: #F5EED6; --ex8: #5E6670; --ex8s: #E9EBED; --ex9: #5E6670; --ex9s: #E9EBED;
@@ -26,10 +26,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #11161B; --surface: #1A2129; --ink: #E7ECEF; --muted: #9AA6B1; --line: #2A333D;
-    --accent: #5FB39C; --accent-ink: #0E1A16; --accent-soft: #1D3530;
+    --bg: #0D141C; --surface: #151F2B; --ink: #E4ECF5; --muted: #92A3B7; --line: #243243;
+    --accent: #86AEDD; --accent-ink: #0C1622; --accent-soft: #1A2A3E;
     --warn: #E2B05A; --warn-soft: #3A2E17; --crit: #F08C84; --crit-soft: #3C2120;
-    --ok: #7CC48E; --ok-soft: #1C3323;
+    --ok: #7CC4B6; --ok-soft: #15302C;
     --ex1: #8DB8EC; --ex1s: #1D2B3B; --ex2: #BFA2E6; --ex2s: #2A2238; --ex3: #86C9A0; --ex3s: #1B3125;
     --ex4: #E7A47B; --ex4s: #3A2619; --ex5: #E895BD; --ex5s: #3A1E2B; --ex6: #7FC9CF; --ex6s: #17302F;
     --ex7: #DCC268; --ex7s: #352D12; --ex8: #AAB3BC; --ex8s: #262C33; --ex9: #AAB3BC; --ex9s: #262C33;
@@ -38,10 +38,10 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #11161B; --surface: #1A2129; --ink: #E7ECEF; --muted: #9AA6B1; --line: #2A333D;
-  --accent: #5FB39C; --accent-ink: #0E1A16; --accent-soft: #1D3530;
+  --bg: #0D141C; --surface: #151F2B; --ink: #E4ECF5; --muted: #92A3B7; --line: #243243;
+  --accent: #86AEDD; --accent-ink: #0C1622; --accent-soft: #1A2A3E;
   --warn: #E2B05A; --warn-soft: #3A2E17; --crit: #F08C84; --crit-soft: #3C2120;
-  --ok: #7CC48E; --ok-soft: #1C3323;
+  --ok: #7CC4B6; --ok-soft: #15302C;
   --ex1: #8DB8EC; --ex1s: #1D2B3B; --ex2: #BFA2E6; --ex2s: #2A2238; --ex3: #86C9A0; --ex3s: #1B3125;
   --ex4: #E7A47B; --ex4s: #3A2619; --ex5: #E895BD; --ex5s: #3A1E2B; --ex6: #7FC9CF; --ex6s: #17302F;
   --ex7: #DCC268; --ex7s: #352D12; --ex8: #AAB3BC; --ex8s: #262C33; --ex9: #AAB3BC; --ex9s: #262C33;
@@ -177,7 +177,7 @@ main:focus { outline: none; }
 .fab {
   position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom));
   width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--accent-ink);
-  font-size: 2rem; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.18); z-index: 11;
+  font-size: 2rem; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(20,40,70,.18); z-index: 11;
 }
 .fab[hidden] { display: none; }
 
@@ -331,3 +331,10 @@ details.more .more-body { display: flex; flex-direction: column; gap: 12px; padd
 .copiar.ok { border-color: var(--ok); background: var(--ok-soft); }
 .copiar.ok .ico { color: var(--ok); border-color: var(--ok); }
 .lattes-fim { text-align: center; padding: 20px 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* Foto redonda no topo do Hoje */
+.hello { display: flex; align-items: center; gap: 14px; }
+.avatar { position: relative; flex: none; width: 68px; height: 68px; border-radius: 50%; border: 2px solid var(--accent-soft); background: var(--surface); padding: 0; cursor: pointer; overflow: visible; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); }
+.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.avatar svg { width: 38px; height: 38px; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.avatar .add { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; display: grid; place-items: center; font-size: 16px; line-height: 1; border: 2px solid var(--bg); }

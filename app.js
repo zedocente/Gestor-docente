@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -621,7 +621,8 @@ function render() {
   const view = $('#view');
   view.innerHTML = html;
   if (v !== ultimaView) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); ultimaView = v; }
-  const cor = getComputedStyle(document.body).getPropertyValue('--paper').trim();
+  const cs = getComputedStyle(document.body);
+  const cor = (cs.getPropertyValue('--paper-calmo') || cs.getPropertyValue('--paper')).trim();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && cor) meta.setAttribute('content', cor);
   updateSyncUI();

@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.5.1';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -32,7 +32,7 @@ const CATEGORIAS = {
   'Pesquisa': ['Artigo publicado', 'Artigo submetido', 'Capítulo de livro', 'Livro', 'Projeto de pesquisa', 'Grupo de pesquisa', 'Trabalho em evento', 'Proposta a edital'],
   'Extensão': ['Projeto de extensão', 'Curso de extensão', 'Ação de extensão', 'Evento organizado', 'Coordenação de programa'],
   'Gestão': ['Comissão', 'Coordenação', 'Representação em colegiado', 'Portaria de designação', 'Câmara ou conselho'],
-  'Orientação': ['Mestrado', 'Doutorado', 'Iniciação científica', 'Trabalho de conclusão de curso', 'Pós-doutorado', 'Coorientação'],
+  'Orientação': ['Mestrado', 'Doutorado', 'Especialização', 'Iniciação científica', 'Trabalho de conclusão de curso', 'Pós-doutorado', 'Coorientação'],
   'Bancas e pareceres': ['Banca de mestrado', 'Banca de doutorado', 'Banca de qualificação', 'Banca de TCC', 'Banca de concurso', 'Parecer para periódico', 'Parecer de projeto', 'Parecer de extensão'],
   'Palestras e eventos': ['Apresentação de trabalho', 'Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
   'Funcional': ['Portaria', 'Título acadêmico', 'Avaliação de desempenho', 'Progressão', 'Estágio probatório']
@@ -65,7 +65,7 @@ const SCHEMAS = {
     titulo: 'Orientandos', novo: 'Novo orientando', editar: 'Editar orientando',
     fields: [
       { k: 'nome', label: 'Nome', type: 'text', req: true, basic: true },
-      { k: 'nivel', label: 'Nível', type: 'chips', options: ['Mestrado', 'Doutorado', 'Iniciação científica', 'Trabalho de conclusão de curso', 'Pós-doutorado', 'Coorientação'], req: true, basic: true },
+      { k: 'nivel', label: 'Nível', type: 'chips', options: ['Mestrado', 'Doutorado', 'Especialização', 'Iniciação científica', 'Trabalho de conclusão de curso', 'Pós-doutorado', 'Coorientação'], req: true, basic: true },
       { k: 'proximoMarco', label: 'Próximo passo', type: 'text', basic: true, ph: 'Ex.: entregar texto de qualificação' },
       { k: 'prazoMarco', label: 'Até quando?', type: 'date', basic: true },
       { k: 'programa', label: 'Programa ou curso', type: 'text' },
@@ -2300,7 +2300,7 @@ function lattesInfo(col, r) {
     dica = 'No Lattes, menu "Formação", item "Formação complementar". Cursos com menos de 360 h entram como "Curso de curta duração".';
   } else if (col === 'orientandos') {
     const concluida = r.situacao === 'Concluído';
-    const nat = { 'Mestrado': 'Dissertação de mestrado', 'Doutorado': 'Tese de doutorado', 'Iniciação científica': 'Iniciação científica', 'Trabalho de conclusão de curso': 'Trabalho de conclusão de curso de graduação', 'Pós-doutorado': 'Supervisão de pós-doutorado', 'Coorientação': 'Dissertação de mestrado' }[r.nivel] || '';
+    const nat = { 'Mestrado': 'Dissertação de mestrado', 'Doutorado': 'Tese de doutorado', 'Especialização': 'Monografia de conclusão de curso de aperfeiçoamento/especialização', 'Iniciação científica': 'Iniciação científica', 'Trabalho de conclusão de curso': 'Trabalho de conclusão de curso de graduação', 'Pós-doutorado': 'Supervisão de pós-doutorado', 'Coorientação': 'Dissertação de mestrado' }[r.nivel] || '';
     onde = 'Orientações › ' + (concluida ? 'Orientações concluídas' : 'Orientações em andamento') + (nat ? ' › ' + nat : '');
     add('Natureza', nat); add('Nome do orientando', r.nome); add('Título do trabalho', r.tema);
     add(concluida ? 'Ano de conclusão' : 'Ano de início', concluida ? ano(r.prazoDefesa) : ano(r.ingresso) || ((r.obs || '').match(/Ingresso:\s*(\d{4})/) || [])[1]);

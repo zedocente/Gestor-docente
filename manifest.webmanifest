@@ -3,7 +3,7 @@
   "short_name": "Gestor Docente",
   "description": "Gestão da carreira docente: atividades, comprovantes, orientandos, produção e dossiê de progressão.",
   "lang": "pt-BR",
-  "start_url": "./#inicio",
+  "start_url": "./#hoje",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

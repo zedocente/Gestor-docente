@@ -52,6 +52,17 @@
     </form>
   </dialog>
 
+  <dialog id="lattesDlg" aria-labelledby="lattesTitle">
+    <div class="lattes-wrap">
+      <div class="modal-head">
+        <h2 id="lattesTitle">Lançar no Lattes</h2>
+        <button type="button" class="icon-btn" data-act="lattesFechar" aria-label="Fechar">×</button>
+      </div>
+      <div id="lattesBody" class="modal-body"></div>
+      <div id="lattesFoot" class="modal-foot stack"></div>
+    </div>
+  </dialog>
+
   <input type="file" id="fileComprovante" accept="image/*,application/pdf" hidden>
   <input type="file" id="fileBackup" accept="application/json,.json" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

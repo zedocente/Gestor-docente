@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -48,6 +48,9 @@ const SCHEMAS = {
       { k: 'eixo', label: 'Eixo', type: 'chips', options: EIXOS, req: true, basic: true },
       { k: 'data', label: 'Quando?', type: 'date', req: true, basic: true },
       { k: 'categoria', label: 'Tipo', type: 'text', list: 'dl-categoria', hint: 'Escolha uma sugestão ou escreva outra.' },
+      { k: 'candidato', label: 'Nome do candidato (bancas)', type: 'text' },
+      { k: 'tituloTrabalho', label: 'Título do trabalho (bancas)', type: 'text' },
+      { k: 'membros', label: 'Outros membros da banca', type: 'text' },
       { k: 'dataFim', label: 'Até quando', type: 'date', half: true },
       { k: 'emAndamento', label: 'Ainda em andamento', type: 'checkbox' },
       { k: 'local', label: 'Onde (instituição, programa ou evento)', type: 'text' },
@@ -71,6 +74,7 @@ const SCHEMAS = {
       { k: 'prazoDefesa', label: 'Prazo final de defesa', type: 'date', half: true },
       { k: 'fase', label: 'Fase atual', type: 'select', options: ['Disciplinas', 'Projeto', 'Qualificação', 'Produção de dados', 'Escrita', 'Defesa marcada', 'Concluído'], half: true },
       { k: 'situacao', label: 'Situação', type: 'select', options: ['Ativo', 'Concluído', 'Desligado'], def: 'Ativo', half: true },
+      { k: 'lattes', label: 'Já está no Lattes', type: 'checkbox' },
       { k: 'obs', label: 'Observações', type: 'textarea' }
     ]
   },
@@ -527,10 +531,10 @@ function pendencias() {
       acoes: [['anexar', 'Anexar comprovante'], ['naoAplica', 'Não precisa de comprovante']] });
   }
   // Lattes vira uma tarefa só (uma sentada para lançar tudo), não dezenas de itens.
-  const foraLattes = at.filter(a => !a.lattes && (daysUntil(a.data) ?? 0) <= 0).length;
+  const foraLattes = filaLattes().length;
   if (foraLattes) add({ tipo: 'lattes', ord: 3, nivel: 'info', col: 'atividades', id: 'lote', eixo: '',
-    titulo: `Lançar ${foraLattes} atividade${foraLattes === 1 ? '' : 's'} no Lattes`, sub: 'Abra a lista, lance no Lattes e marque cada uma como lançada.',
-    acoes: [['irLattes', 'Ver a lista']] });
+    titulo: `Lançar ${foraLattes} ite${foraLattes === 1 ? 'm' : 'ns'} no Lattes`, sub: 'O app mostra onde lançar e os dados prontos para copiar e colar, um por vez.',
+    acoes: [['lattesFila', 'Lançar uma por uma'], ['irLattes', 'Ver a lista']] });
   for (const p of live('producao')) {
     if (!['Submetido', 'Em avaliação'].includes(p.situacao)) continue;
     const d = daysUntil(p.dataSituacao);
@@ -708,7 +712,7 @@ function cardAtividade(a) {
       <div class="actions">
         ${a.comprovanteLink ? `<a class="btn small" href="${esc(a.comprovanteLink)}" target="_blank" rel="noopener">Ver comprovante</a>` : ''}
         ${a.comprovanteStatus === 'Pendente' && !futuro ? `<button class="btn small primary" type="button" data-act="anexar" data-id="${esc(a.id)}">Anexar comprovante</button>` : ''}
-        ${!a.lattes && !futuro ? `<button class="btn small" type="button" data-act="lattes" data-id="${esc(a.id)}">Já lancei no Lattes</button>` : ''}
+        ${!a.lattes && !futuro ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="atividades" data-id="${esc(a.id)}">Dados para o Lattes</button>` : ''}
         <button class="btn small ghost" type="button" data-act="editar" data-col="atividades" data-id="${esc(a.id)}">Editar</button>
       </div>
     </div>
@@ -734,6 +738,7 @@ function vAtividades() {
   <div class="view-head"><h1>Atividades</h1><p>Toque numa atividade para ver detalhes e ações.</p></div>
   <input type="search" id="fBusca" class="search" placeholder="Buscar" value="${esc(filtro.q)}" aria-label="Buscar atividades">
   <div class="chips">${modos.map(([k, l]) => `<button type="button" class="chip-btn" data-act="modo" data-modo="${k}" aria-pressed="${filtro.modo === k}">${l}</button>`).join('')}</div>
+  ${filtro.modo === 'lattes' && filaLattes().length ? `<button type="button" class="btn primary big" data-act="lattesFila">Lançar no Lattes, uma por uma</button>` : ''}
   <div class="chips scroll" role="group" aria-label="Filtrar por eixo">
     <button type="button" class="chip-btn" data-act="eixoFiltro" data-eixo="" aria-pressed="${!filtro.eixo}">Todos os eixos</button>
     ${EIXOS.map(e => `<button type="button" class="chip-btn" data-act="eixoFiltro" data-eixo="${esc(e)}" aria-pressed="${filtro.eixo === e}"><span class="dot ${eixoClass(e)}"></span>${esc(e)}</button>`).join('')}
@@ -797,7 +802,7 @@ function vLista(col) {
     return `<details class="card">
       <summary><span class="title">${esc(c.title)}</span>${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ''}<span class="tags">${c.tags.join('')}</span></summary>
       <div class="card-body">${c.body.join('')}${r.obs ? `<p class="small muted">${esc(r.obs)}</p>` : ''}
-        <div class="actions"><button class="btn small ghost" type="button" data-act="editar" data-col="${col}" data-id="${esc(r.id)}">Editar</button></div></div>
+        <div class="actions">${(col === 'producao' && !r.lattes && ['Publicado', 'Aceito'].includes(r.situacao)) || (col === 'orientandos' && !r.lattes && r.situacao === 'Concluído') ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="${col}" data-id="${esc(r.id)}">Dados para o Lattes</button>` : ''}<button class="btn small ghost" type="button" data-act="editar" data-col="${col}" data-id="${esc(r.id)}">Editar</button></div></div>
     </details>`;
   };
   return `
@@ -964,6 +969,163 @@ function vConfig() {
   </section>`;
 }
 
+/* ---------- Lançar no Lattes: dados prontos para copiar e colar ---------- */
+const ano = (s) => (parseDate(s) ? String(parseDate(s).getFullYear()) : '');
+const mesAno = (s) => { const d = parseDate(s); return d ? String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() : ''; };
+const PROFISSIONAIS = /profciamb|profept|profissional/i;
+
+function extrairBanca(a) {
+  const titulo = a.tituloTrabalho || ((a.descricao || '').match(/"([^"]+)"/) || [])[1] || '';
+  let nome = a.candidato || '';
+  if (!nome) {
+    const m = (a.descricao || '').match(/(?:mestrado|doutorado|TCC|especialização|Astronomia e Ciências Afins)\)?\s+de\s+([^:"(]+)/i) || (a.descricao || '').match(/de\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^:"(]+)/);
+    nome = m ? m[1].trim() : '';
+  }
+  let membros = a.membros || '';
+  if (!membros) { const m = (a.obs || '').match(/Banca:\s*([^.]+)/); membros = m ? m[1].trim() : ''; }
+  return { titulo, nome, membros };
+}
+
+function naturezaBanca(a) {
+  const c = (a.categoria || '').toLowerCase(), l = (a.local || '').toLowerCase();
+  if (c.includes('qualificação')) return l.includes('doutorado') ? 'Exame de qualificação de doutorado' : 'Exame de qualificação de mestrado';
+  if (c.includes('doutorado')) return 'Doutorado';
+  if (c.includes('mestrado')) return 'Mestrado';
+  if (l.includes('especialização')) return 'Aperfeiçoamento/Especialização';
+  if (c.includes('tcc')) return 'Trabalho de conclusão de curso de graduação';
+  return '';
+}
+
+function lattesInfo(col, r) {
+  const campos = [];
+  const add = (label, valor) => { if (valor !== undefined && valor !== null && String(valor).trim() !== '') campos.push([label, String(valor)]); };
+  let onde = '', dica = '';
+  if (col === 'atividades') {
+    const c = (r.categoria || '').toLowerCase();
+    if (r.eixo === 'Bancas e pareceres' && /banca/.test(c)) {
+      const b = extrairBanca(r);
+      onde = 'Bancas › Participação em bancas de trabalhos de conclusão';
+      add('Natureza', naturezaBanca(r));
+      add('Tipo', PROFISSIONAIS.test(r.local || '') ? 'Profissional' : 'Acadêmico');
+      add('Nome do candidato', b.nome);
+      add('Título do trabalho', b.titulo);
+      add('Ano', ano(r.data));
+      add('Instituição', r.local);
+      add('Participantes da banca (além de você)', b.membros);
+      add('Idioma', 'Português'); add('País', 'Brasil');
+      dica = 'Em "Participantes da banca", inclua também o seu nome e o do orientador, se não estiverem na lista.';
+    } else if (/parecer para periódico/.test(c)) {
+      onde = 'Atuação profissional › instituição do periódico › Vínculo: Revisor de periódico';
+      add('Periódico', r.local); add('Ano de início', ano(r.data)); add('Vínculo', 'Revisor de periódico');
+    } else if (r.eixo === 'Bancas e pareceres') {
+      onde = 'Atuação profissional › instituição › Vínculo: Outro (parecerista ad hoc) [confira o local que você costuma usar]';
+      add('Instituição', r.local); add('Outro vínculo', 'Parecerista ad hoc'); add('Ano', ano(r.data)); add('Atividade', r.descricao);
+    } else if (r.eixo === 'Ensino') {
+      onde = 'Atuação profissional › UFRPE (ou UFPE) › Atividades › Ensino';
+      add('Tipo de ensino', /pós/.test(c) ? 'Pós-graduação' : 'Graduação');
+      add('Nome do curso', r.local); add('Disciplina ministrada', r.descricao);
+      add('Mês/ano de início', mesAno(r.data)); add('Mês/ano de fim', r.emAndamento ? '(deixe em branco: atual)' : mesAno(r.dataFim || r.data));
+    } else if (r.eixo === 'Gestão' || /portaria|comissão|colegiado|coordenação/.test(c)) {
+      onde = 'Atuação profissional › UFRPE › Atividades › Conselhos, comissões e consultoria';
+      add('Mês/ano de início', mesAno(r.data)); add('Mês/ano de fim', r.emAndamento ? '(deixe em branco: atual)' : mesAno(r.dataFim));
+      add('Órgão', r.local); add('Especificação', r.descricao);
+    } else if (/projeto|programa/.test(c) || r.eixo === 'Extensão') {
+      onde = 'Projetos › ' + (r.eixo === 'Extensão' ? 'Projetos de extensão' : 'Projetos de pesquisa');
+      add('Nome do projeto', (r.descricao || '').replace(/^Coordenação (do|da) (projeto( de extensão| de pesquisa)?|programa)\s*/i, '').replace(/^"|"$/g, ''));
+      add('Ano de início', ano(r.data)); add('Ano de fim', r.emAndamento ? '(deixe em branco: em andamento)' : ano(r.dataFim));
+      add('Situação', r.emAndamento || !r.dataFim ? 'Em andamento' : 'Concluído');
+      add('Natureza', r.eixo === 'Extensão' ? 'Extensão' : 'Pesquisa');
+      add('Responsável', /coordena/i.test(r.papel || r.descricao) ? 'Sim (coordenador)' : 'Não');
+      add('Descrição', r.obs);
+    } else if (/grupo de pesquisa/.test(c)) {
+      onde = 'Não precisa lançar: o grupo aparece pelo Diretório dos Grupos de Pesquisa do CNPq.';
+    } else if (r.eixo === 'Palestras e eventos') {
+      if (/comissão|organiz|coordenação|simpósio/i.test(c + ' ' + r.descricao)) {
+        onde = 'Eventos › Organização de eventos, congressos, exposições e feiras';
+        add('Título', r.descricao); add('Ano', ano(r.data)); add('Instituição promotora', r.local); add('Tipo', 'Congresso');
+      } else {
+        onde = 'Produção técnica › Apresentação de trabalho e palestra';
+        add('Natureza', /mesa/i.test(c) ? 'Outra (mesa-redonda)' : 'Conferência ou palestra');
+        add('Título', r.descricao); add('Ano', ano(r.data)); add('Nome do evento', r.local); add('País', 'Brasil'); add('Idioma', 'Português');
+      }
+    } else if (r.eixo === 'Funcional') {
+      onde = 'Atuação profissional › UFRPE › Vínculo institucional';
+      add('Vínculo', 'Servidor público'); add('Enquadramento funcional', r.papel); add('Ano de início', ano(r.data)); add('Regime', 'Dedicação exclusiva [confira]');
+    } else {
+      onde = 'Escolha a seção do Lattes que corresponde a esta atividade.';
+      add('Descrição', r.descricao); add('Ano', ano(r.data)); add('Local', r.local); add('Papel', r.papel);
+    }
+  } else if (col === 'producao') {
+    onde = r.situacao === 'Aceito' ? 'Produção bibliográfica › Artigos aceitos para publicação' :
+      r.tipo === 'Livro' ? 'Produção bibliográfica › Livros e capítulos › Livro publicado' :
+      r.tipo === 'Capítulo de livro' ? 'Produção bibliográfica › Livros e capítulos › Capítulo de livro publicado' :
+      'Produção bibliográfica › Artigos completos publicados em periódicos';
+    add('DOI (o Lattes preenche o resto sozinho)', r.doi);
+    add('Título', r.titulo); add('Ano', r.ano); add('Periódico ou editora', (r.veiculo || '').split(',')[0]);
+    add('Volume e páginas', (r.veiculo || '').split(',').slice(1).join(',').trim());
+    const aut = ((r.obs || '').match(/Autoria:\s*([^.]+(?:\.[^.]+)*?)\.\s/) || [])[1];
+    add('Autores', aut);
+    add('Idioma', 'Português');
+    dica = 'Se tiver DOI, cole primeiro no campo de DOI: o Lattes importa título, revista e autores.';
+  } else if (col === 'orientandos') {
+    const concluida = r.situacao === 'Concluído';
+    const nat = { 'Mestrado': 'Dissertação de mestrado', 'Doutorado': 'Tese de doutorado', 'Iniciação científica': 'Iniciação científica', 'Trabalho de conclusão de curso': 'Trabalho de conclusão de curso de graduação', 'Pós-doutorado': 'Supervisão de pós-doutorado', 'Coorientação': 'Dissertação de mestrado' }[r.nivel] || '';
+    onde = 'Orientações › ' + (concluida ? 'Orientações concluídas' : 'Orientações em andamento') + (nat ? ' › ' + nat : '');
+    add('Natureza', nat); add('Nome do orientando', r.nome); add('Título do trabalho', r.tema);
+    add(concluida ? 'Ano de conclusão' : 'Ano de início', concluida ? ano(r.prazoDefesa) : ano(r.ingresso) || ((r.obs || '').match(/Ingresso:\s*(\d{4})/) || [])[1]);
+    add('Instituição', /UFPE/.test(r.programa || '') ? 'Universidade Federal de Pernambuco' : r.programa);
+    add('Curso / programa', (r.programa || '').replace(/\s*\(.*\)\s*$/, ''));
+    add('Tipo de orientação', r.nivel === 'Coorientação' ? 'Coorientador' : 'Orientador principal');
+  }
+  return { onde, campos, dica };
+}
+
+function filaLattes() {
+  const f = [];
+  for (const a of live('atividades').sort((x, y) => (y.data || '').localeCompare(x.data || ''))) if (!a.lattes && (daysUntil(a.data) ?? 0) <= 0) f.push(['atividades', a.id]);
+  for (const p of live('producao')) if (!p.lattes && ['Publicado', 'Aceito'].includes(p.situacao)) f.push(['producao', p.id]);
+  for (const o of live('orientandos')) if (!o.lattes && o.situacao === 'Concluído') f.push(['orientandos', o.id]);
+  return f;
+}
+
+let lattesCtx = null; // { fila: [[col,id]...], i, modo: 'fila'|'um' }
+function abrirLattes(col, id, fila) {
+  lattesCtx = fila ? { fila: filaLattes(), i: 0, modo: 'fila' } : { fila: [[col, id]], i: 0, modo: 'um' };
+  if (!lattesCtx.fila.length) { toast('Nada pendente no Lattes.'); lattesCtx = null; return; }
+  renderLattes();
+  const d = $('#lattesDlg'); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+}
+function renderLattes() {
+  const { fila, i, modo } = lattesCtx;
+  if (i >= fila.length) { $('#lattesBody').innerHTML = `<div class="lattes-fim"><h3>Tudo lançado nesta rodada.</h3><p class="small muted">Bom trabalho de digitação.</p></div>`; $('#lattesFoot').innerHTML = `<button type="button" class="btn primary big" data-act="lattesFechar">Fechar</button>`; return; }
+  const [col, id] = fila[i];
+  const r = S[col].find(x => x.id === id);
+  if (!r) { lattesCtx.i++; return renderLattes(); }
+  const info = lattesInfo(col, r);
+  const titulo = r.descricao || r.titulo || r.nome;
+  $('#lattesTitle').textContent = modo === 'fila' ? `Lançar no Lattes · ${i + 1} de ${fila.length}` : 'Lançar no Lattes';
+  $('#lattesBody').innerHTML = `
+    <p class="lattes-item">${esc(titulo)}</p>
+    <div class="onde"><span class="eyebrow">Onde lançar</span><p>${esc(info.onde)}</p></div>
+    ${info.campos.length ? `<ul class="copiaveis">${info.campos.map(([l, v], k) => `<li><button type="button" class="copiar" data-act="copiarCampo" data-k="${k}"><span class="lbl">${esc(l)}</span><span class="val">${esc(v)}</span><span class="ico" aria-hidden="true">Copiar</span></button></li>`).join('')}</ul>` : ''}
+    ${info.dica ? `<p class="small muted">${esc(info.dica)}</p>` : ''}
+    <p class="small muted">Toque num campo para copiar. Depois cole no espaço correspondente do Lattes.</p>`;
+  lattesCtx.campos = info.campos;
+  $('#lattesFoot').innerHTML = `
+    <button type="button" class="btn primary big" data-act="lattesFeito">${modo === 'fila' && i < fila.length - 1 ? 'Já lancei · próxima' : 'Já lancei no Lattes'}</button>
+    ${modo === 'fila' ? '<button type="button" class="btn ghost big" data-act="lattesPular">Pular esta</button>' : ''}`;
+  $('#lattesBody').scrollTop = 0;
+}
+async function copiarTexto(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; }
+  catch (_) {
+    const t = document.createElement('textarea'); t.value = txt; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, txt.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove(); return ok;
+  }
+}
+
 /* ---------- Formulários ---------- */
 let editCtx = null, armedDelete = false;
 function fieldHTML(f, v) {
@@ -1087,6 +1249,23 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'lattes') mudar('atividades', t.dataset.id, { lattes: true }, 'Marcado como lançado no Lattes.');
   else if (act === 'naoAplica') mudar('atividades', t.dataset.id, { comprovanteStatus: 'Não se aplica' }, 'Ok, essa não precisa de comprovante.');
   else if (act === 'concluirMeta') mudar('metas', t.dataset.id, { situacao: 'Concluída' }, 'Meta concluída.');
+  else if (act === 'lattesAbrir') abrirLattes(t.dataset.col, t.dataset.id, false);
+  else if (act === 'lattesFila') abrirLattes(null, null, true);
+  else if (act === 'copiarCampo') {
+    const v = lattesCtx && lattesCtx.campos[Number(t.dataset.k)];
+    if (v && await copiarTexto(v[1])) { t.classList.add('ok'); t.querySelector('.ico').textContent = 'Copiado'; setTimeout(() => { t.classList.remove('ok'); const i = t.querySelector('.ico'); if (i) i.textContent = 'Copiar'; }, 1800); }
+    else toast('Não consegui copiar. Toque e segure no texto para copiar.');
+  }
+  else if (act === 'lattesFeito' && lattesCtx) {
+    const [col, id] = lattesCtx.fila[lattesCtx.i];
+    const r = S[col].find(x => x.id === id);
+    if (r) upsert(col, Object.assign({}, r, { lattes: true }));
+    await commit();
+    if (lattesCtx.modo === 'um') { $('#lattesDlg').close(); lattesCtx = null; toast('Marcado como lançado no Lattes.', 6000, { label: 'Desfazer', fn: async () => { upsert(col, r); await commit('Desfeito.'); } }); }
+    else { lattesCtx.i++; renderLattes(); }
+  }
+  else if (act === 'lattesPular' && lattesCtx) { lattesCtx.i++; renderLattes(); }
+  else if (act === 'lattesFechar') { $('#lattesDlg').close(); lattesCtx = null; }
   else if (act === 'irLattes') { filtro = { q: '', eixo: '', modo: 'lattes' }; location.hash = 'atividades'; render(); }
   else if (act === 'pular') { focoPulados.add(t.dataset.key); render(); }
   else if (act === 'focoReiniciar') { focoPulados = new Set(); render(); }

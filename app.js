@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -838,8 +838,12 @@ function dadosDossie() {
   const oris = live('orientandos').filter(o => o.situacao !== 'Desligado').sort((x, y) => String(x.nome).localeCompare(String(y.nome)));
   return { p, grupos: EIXOS.map(e => [e, at.filter(a => a.eixo === e)]).filter(g => g[1].length), total: at.length, semComp: at.filter(a => a.comprovanteStatus === 'Pendente').length, prod, oris };
 }
+let dossieSoPendentes = false;
 function vDossie() {
-  const { p, grupos, total, semComp, prod, oris } = dadosDossie();
+  const { p, grupos: todos, total, semComp, prod, oris } = dadosDossie();
+  const pendente = a => a.comprovanteStatus === 'Pendente' && (daysUntil(a.data) ?? 0) <= 0;
+  if (!semComp) dossieSoPendentes = false;
+  const grupos = dossieSoPendentes ? todos.map(([e, its]) => [e, its.filter(pendente)]).filter(g => g[1].length) : todos;
   return `
   <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1>Dossiê de progressão</h1><p>Atividades do período, por eixo, com os comprovantes. Confira os critérios na resolução de progressão da UFRPE.</p></div>
   <section class="panel">
@@ -848,6 +852,7 @@ function vDossie() {
       <div class="field"><label for="dFim">Até</label><input type="date" id="dFim" value="${esc(p.fim)}"></div>
     </div>
     <p class="small ${semComp ? '' : 'muted'}">${total} atividades no período${semComp ? `, <strong>${semComp} sem comprovante</strong>` : ', todas com comprovante ou dispensadas'}.</p>
+    ${semComp ? `<div class="chips"><button type="button" class="chip-btn" data-act="dossieFiltro" data-v="0" aria-pressed="${!dossieSoPendentes}">Todas</button><button type="button" class="chip-btn" data-act="dossieFiltro" data-v="1" aria-pressed="${dossieSoPendentes}">Só sem comprovante (${semComp})</button></div>` : ''}
     <div class="actions" style="display:flex;flex-wrap:wrap;gap:8px">
       <button class="btn primary" type="button" data-act="gerarDoc">Gerar documento no Drive</button>
       <button class="btn" type="button" data-act="csv">Baixar planilha (CSV)</button>
@@ -856,11 +861,12 @@ function vDossie() {
   </section>
   ${grupos.map(([e, its]) => `<section class="panel dossie-group"><h3><span>${esc(e)}</span><span class="muted small">${its.length}</span></h3>
     ${its.map(a => `<div class="dossie-item"><span class="d">${esc(fmtDate(a.data))}</span><div><div>${esc(a.descricao)}</div><div class="small muted">${[a.papel, a.local, a.cargaHoraria ? a.cargaHoraria + ' h' : ''].filter(Boolean).map(esc).join(' · ')}</div>
-      <div class="tags" style="margin-top:4px">${a.comprovanteLink ? `<a class="tag ok" href="${esc(a.comprovanteLink)}" target="_blank" rel="noopener">Comprovante</a>` : tagStatus(a.comprovanteStatus)}</div></div></div>`).join('')}
+      <div class="tags" style="margin-top:4px">${a.comprovanteLink ? `<a class="tag ok" href="${esc(a.comprovanteLink)}" target="_blank" rel="noopener">Comprovante</a>` : tagStatus(a.comprovanteStatus)}</div>
+      ${pendente(a) ? `<div class="actions" style="margin-top:8px"><button class="btn small primary" type="button" data-act="anexar" data-id="${esc(a.id)}">Anexar comprovante</button><button class="btn small ghost" type="button" data-act="naoAplica" data-col="atividades" data-id="${esc(a.id)}">Não precisa</button></div>` : ''}</div></div>`).join('')}
   </section>`).join('') || '<div class="empty">Nenhuma atividade no período.</div>'}
-  ${prod.length ? `<section class="panel dossie-group"><h3><span>Produção bibliográfica publicada ou aceita</span><span class="muted small">${prod.length}</span></h3>
+  ${prod.length && !dossieSoPendentes ? `<section class="panel dossie-group"><h3><span>Produção bibliográfica publicada ou aceita</span><span class="muted small">${prod.length}</span></h3>
     ${prod.map(x => `<div class="dossie-item"><span class="d">${esc(x.ano)}</span><div><div>${esc(x.titulo)}</div><div class="small muted">${esc([x.tipo, x.veiculo].filter(Boolean).join(' · '))}</div><div class="tags" style="margin-top:4px">${tagStatus(x.situacao)}</div></div></div>`).join('')}</section>` : ''}
-  ${oris.length ? `<section class="panel dossie-group"><h3><span>Orientações</span><span class="muted small">${oris.length}</span></h3>
+  ${oris.length && !dossieSoPendentes ? `<section class="panel dossie-group"><h3><span>Orientações</span><span class="muted small">${oris.length}</span></h3>
     ${oris.map(o => `<div class="dossie-item"><span class="d">${esc(o.nivel === 'Coorientação' ? 'Coorient.' : (o.nivel || ''))}</span><div><div>${esc(o.nome)}</div><div class="small muted">${esc([o.tema, o.programa].filter(Boolean).join(' · '))}</div><div class="tags" style="margin-top:4px">${tagStatus(o.situacao)}</div></div></div>`).join('')}</section>` : ''}`;
 }
 function textoDossie() {
@@ -1266,6 +1272,7 @@ document.addEventListener('click', async (ev) => {
   }
   else if (act === 'lattesPular' && lattesCtx) { lattesCtx.i++; renderLattes(); }
   else if (act === 'lattesFechar') { $('#lattesDlg').close(); lattesCtx = null; }
+  else if (act === 'dossieFiltro') { dossieSoPendentes = t.dataset.v === '1'; render(); }
   else if (act === 'irLattes') { filtro = { q: '', eixo: '', modo: 'lattes' }; location.hash = 'atividades'; render(); }
   else if (act === 'pular') { focoPulados.add(t.dataset.key); render(); }
   else if (act === 'focoReiniciar') { focoPulados = new Set(); render(); }

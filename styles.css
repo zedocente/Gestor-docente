@@ -421,3 +421,28 @@ body[data-sec="hoje"] .prob-mini .prog { background: #FFE0BF; }
 @keyframes gira { to { transform: rotate(360deg); } }
 .dia-bloco .btn.ghost { align-self: flex-start; }
 .dia-bloco { display: flex; flex-direction: column; gap: 10px; }
+/* v3.4: horário, convites, editais, pós-graduação, vida funcional, relatório */
+.evaula { --x: #6FAE12; } .evedital { --x: #EE3B2B; } .evconv { --x: #D6338A; } .evfunc { --x: #C99A00; }
+h2.grupo { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 800; color: var(--muted); margin: 6px 0 -8px; font-family: var(--body); }
+.horario { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.horario li a { display: grid; grid-template-columns: 78px 96px 1fr; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--tinta-borda, var(--hair)); text-decoration: none; color: var(--ink); align-items: baseline; }
+.horario li:last-child a { border-bottom: 0; }
+.h-dia { font-weight: 800; } .h-hora { font-variant-numeric: tabular-nums; color: var(--c-deep); font-weight: 700; }
+.limite { display: flex; flex-direction: column; gap: 8px; }
+.limite h2 { font-size: 2rem; font-stretch: 80%; }
+.linha-limite { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linha-limite input { width: 72px; padding: 8px; border-radius: 10px; border: 1px solid var(--tinta-borda, var(--hair)); background: var(--paper-calmo, var(--paper)); font: inherit; }
+.prog.cheio > span { background: #EE3B2B; }
+.prog.ok > span { background: #1FA347; }
+.programa { display: flex; flex-direction: column; gap: 10px; }
+.prog-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.prog-topo h2 { font-size: 1.6rem; font-stretch: 85%; }
+.meta-linha { display: flex; flex-direction: column; gap: 2px; }
+.ml-top { display: flex; justify-content: space-between; gap: 8px; font-size: .92rem; }
+.qualis { display: flex; flex-wrap: wrap; gap: 8px; }
+.qualis .q { display: inline-flex; flex-direction: column; align-items: center; min-width: 58px; padding: 8px; border-radius: 12px; background: var(--c-soft); font-size: .78rem; font-weight: 700; }
+.qualis .q strong { font-size: 1.3rem; font-family: var(--display); }
+table.resumo { width: 100%; border-collapse: collapse; }
+table.resumo td { padding: 8px 4px; border-bottom: 1px solid var(--tinta-borda, var(--hair)); }
+table.resumo td:last-child { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rel-texto { white-space: pre-wrap; font-family: var(--body); font-size: .85rem; line-height: 1.5; margin: 10px 0 0; max-height: 60vh; overflow: auto; }

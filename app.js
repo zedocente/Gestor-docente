@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.4.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -37,7 +37,7 @@ const CATEGORIAS = {
   'Palestras e eventos': ['Apresentação de trabalho', 'Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
   'Funcional': ['Portaria', 'Título acadêmico', 'Avaliação de desempenho', 'Progressão', 'Estágio probatório']
 };
-const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas', 'cursos', 'compromissos', 'disciplinas', 'materiais'];
+const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas', 'cursos', 'compromissos', 'disciplinas', 'materiais', 'programas', 'editais', 'convites', 'funcional'];
 
 // basic: aparece logo no formulário. O resto fica em "Mais detalhes", para registrar rápido.
 const SCHEMAS = {
@@ -99,6 +99,7 @@ const SCHEMAS = {
       { k: 'tipo', label: 'Tipo', type: 'select', options: ['Artigo', 'Capítulo de livro', 'Livro', 'Trabalho completo em evento', 'Resumo em anais de evento', 'Produto educacional', 'Outro'], req: true, half: true, basic: true },
       { k: 'ano', label: 'Ano', type: 'number', half: true, basic: true },
       { k: 'veiculo', label: 'Periódico, editora ou evento', type: 'text' },
+      { k: 'qualis', label: 'Qualis do periódico', type: 'select', options: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C', 'Sem Qualis', 'Não sei'], half: true, hint: 'Conta no painel da pós-graduação.' },
       { k: 'dataSituacao', label: 'Data da situação', type: 'date', hint: 'Ex.: data da submissão. Serve para avisar quando a revista demora a responder.' },
       { k: 'doi', label: 'DOI ou link', type: 'text' },
       { k: 'lattes', label: 'Já está no Lattes', type: 'checkbox' },
@@ -154,10 +155,64 @@ const SCHEMAS = {
       { k: 'nivel', label: 'Nível', type: 'chips', options: ['Graduação', 'Pós-graduação', 'Formação continuada'], req: true, basic: true },
       { k: 'curso', label: 'Curso ou programa', type: 'text', basic: true },
       { k: 'semestre', label: 'Semestre atual', type: 'text', half: true, ph: '2026.2' },
+      { k: 'aulas', label: 'Horário das aulas', type: 'text', ph: 'Qua 15:00-18:00; Sáb 13:00-14:00 (aula SIGAA)', hint: 'Dia e horário, separados por ponto e vírgula. Assim as aulas entram na agenda.' },
+      { k: 'sala', label: 'Sala', type: 'text', half: true },
+      { k: 'inicioSemestre', label: 'Início das aulas', type: 'date', half: true },
+      { k: 'fimSemestre', label: 'Fim das aulas', type: 'date', half: true },
       { k: 'situacao', label: 'Situação', type: 'select', options: ['Em andamento', 'Planejada', 'Encerrada'], def: 'Em andamento', half: true },
       { k: 'codigo', label: 'Código', type: 'text', half: true },
       { k: 'cargaHoraria', label: 'Carga horária (h)', type: 'number', half: true },
       { k: 'pasta', label: 'Link da pasta no Drive', type: 'text', hint: 'Opcional: a pasta onde você já guarda os arquivos desta disciplina.' },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  programas: {
+    titulo: 'Programas de pós-graduação', novo: 'Novo programa', editar: 'Editar programa',
+    fields: [
+      { k: 'nome', label: 'Nome do programa', type: 'text', req: true, basic: true },
+      { k: 'sigla', label: 'Sigla', type: 'text', basic: true, half: true, hint: 'Usada para achar os orientandos do programa.' },
+      { k: 'vinculo', label: 'Seu vínculo', type: 'chips', options: ['Permanente', 'Colaborador'], basic: true },
+      { k: 'recredenciamento', label: 'Próximo recredenciamento', type: 'date', basic: true },
+      { k: 'metaArtigosA', label: 'Mínimo de artigos A1 a A4', type: 'number', half: true },
+      { k: 'metaProducao', label: 'Mínimo de produção total', type: 'number', half: true },
+      { k: 'metaOrientacoes', label: 'Mínimo de orientações concluídas', type: 'number', half: true },
+      { k: 'obs', label: 'Regras do regimento e observações', type: 'textarea' }
+    ]
+  },
+  editais: {
+    titulo: 'Editais e prazos', novo: 'Novo edital ou prazo', editar: 'Editar edital ou prazo',
+    fields: [
+      { k: 'nome', label: 'O que é?', type: 'text', req: true, basic: true, ph: 'Ex.: Relatório técnico CRIAEdu (FACEPE)' },
+      { k: 'tipo', label: 'Tipo', type: 'chips', options: ['Edital aberto', 'Relatório', 'Prestação de contas', 'Outro prazo'], req: true, basic: true },
+      { k: 'prazo', label: 'Prazo', type: 'date', basic: true },
+      { k: 'orgao', label: 'Órgão ou programa', type: 'text', basic: true, ph: 'FACEPE, CNPq, CAPES, PROExC...' },
+      { k: 'situacao', label: 'Situação', type: 'select', options: ['Acompanhar', 'Vou submeter', 'Submetido', 'Entregue', 'Não vou'], def: 'Acompanhar', half: true },
+      { k: 'repete', label: 'Repete', type: 'select', options: ['Não', 'Todo mês'], def: 'Não', half: true },
+      { k: 'link', label: 'Link', type: 'text' },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  convites: {
+    titulo: 'Convites', novo: 'Novo convite', editar: 'Editar convite',
+    fields: [
+      { k: 'descricao', label: 'Qual o convite?', type: 'text', req: true, basic: true, ph: 'Ex.: Banca de qualificação de Fulana, PPGECM' },
+      { k: 'tipo', label: 'Tipo', type: 'chips', options: ['Banca', 'Parecer', 'Comissão', 'Palestra ou mesa', 'Outro'], req: true, basic: true },
+      { k: 'origem', label: 'De quem ou de onde', type: 'text', basic: true },
+      { k: 'prazoResposta', label: 'Responder até', type: 'date', basic: true, half: true },
+      { k: 'dataAtividade', label: 'Data da atividade', type: 'date', basic: true, half: true },
+      { k: 'recebido', label: 'Recebido em', type: 'date', half: true },
+      { k: 'situacao', label: 'Situação', type: 'select', options: ['Aguardando resposta', 'Aceito', 'Recusado'], def: 'Aguardando resposta', half: true },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  funcional: {
+    titulo: 'Vida funcional', novo: 'Novo registro funcional', editar: 'Editar registro funcional',
+    fields: [
+      { k: 'tipo', label: 'Tipo', type: 'chips', options: ['Férias', 'Afastamento', 'Licença', 'Intenção no PDP', 'Outro'], req: true, basic: true },
+      { k: 'descricao', label: 'Descrição', type: 'text', basic: true, ph: 'Ex.: 1ª parcela de férias 2027' },
+      { k: 'inicio', label: 'Início', type: 'date', basic: true, half: true },
+      { k: 'fim', label: 'Fim', type: 'date', basic: true, half: true },
+      { k: 'situacao', label: 'Situação', type: 'select', options: ['Planejado', 'Solicitado', 'Aprovado', 'Usufruído'], def: 'Planejado' },
       { k: 'obs', label: 'Observações', type: 'textarea' }
     ]
   },
@@ -592,6 +647,7 @@ function eventosAgenda(iniIso, fimIso) {
   for (const m of live('metas')) if (m.situacao !== 'Concluída' && dentro(m.prazo)) ev.push({ data: m.prazo, txt: 'Meta: ' + m.meta, cls: 'ex7', col: 'metas', id: m.id, tipo: 'Meta' });
   for (const c of live('cursos')) if (c.situacao !== 'Concluído' && dentro(c.prazo)) ev.push({ data: c.prazo, txt: 'Prazo do curso: ' + c.nome, cls: 'evcur', col: 'cursos', id: c.id, tipo: 'Curso' });
   for (const m of probatorio().marcos) if (dentro(m.data)) ev.push({ data: m.data, txt: m.txt, cls: 'evprob', col: '', id: '', tipo: 'Estágio probatório' });
+  ev.push(...eventosExtras(iniIso, fimIso));
   return ev.sort((a, b) => a.data.localeCompare(b.data) || (a.hora || '99').localeCompare(b.hora || '99'));
 }
 
@@ -659,7 +715,7 @@ function calendarioHTML() {
     <div class="cal-semana" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
     <div class="cal-grade">${cells}</div>
     <div class="cal-rodape">${agendaSel !== hojeIso || !selDentro ? '<button type="button" class="btn small ghost" data-act="mesAgenda" data-n="0">Voltar para hoje</button>' : '<span></span>'}
-      <span class="legenda"><span class="dot evc"></span>Compromisso <span class="dot evprob"></span>Probatório <span class="dot evcur"></span>Curso</span></div>
+      <span class="legenda"><span class="dot evc"></span>Compromisso <span class="dot evaula"></span>Aula <span class="dot evedital"></span>Edital <span class="dot evprob"></span>Probatório <span class="dot evfunc"></span>Funcional</span></div>
   </section>
   <section class="bloco dia-bloco">
     <h2 class="bloco-titulo">${esc(nomeDia)}</h2>
@@ -755,6 +811,7 @@ function vMateriais() {
   const soltos = mats.filter(m => !ds.some(d => d.id === m.disciplinaId));
   return `
   <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Materiais didáticos</h1><p>Uma página por disciplina. Toque numa para ver e guardar os materiais.</p></div>
+  ${horarioSemanaHTML()}
   <div class="discs">${ativas.map(tile).join('') || '<div class="empty">Nenhuma disciplina ainda.</div>'}</div>
   <button type="button" class="btn big" data-act="novaDisciplina">Adicionar disciplina</button>
   ${enc.length ? `<details class="arquivo"><summary>Disciplinas encerradas (${enc.length})</summary><div class="discs">${enc.map(tile).join('')}</div></details>` : ''}
@@ -780,6 +837,7 @@ function vDisciplina() {
   const vis = discTipo ? ms.filter(m => m.tipo === discTipo) : ms;
   return `
   <div class="view-head"><a class="small" href="#materiais">‹ Materiais</a><h1 class="titulo-secao">${esc(d.nome)}</h1><p>${esc([d.nivel, d.curso, d.semestre ? 'Semestre ' + d.semestre : '', d.cargaHoraria ? d.cargaHoraria + ' h' : ''].filter(Boolean).join(' · '))}</p></div>
+  ${d.aulas ? `<p class="small"><strong>Aulas:</strong> ${esc(d.aulas)}${d.sala ? ' · Sala ' + esc(d.sala) : ''}${d.inicioSemestre ? ` · ${esc(fmtDate(d.inicioSemestre))} a ${esc(fmtDate(d.fimSemestre))}` : ' · <span class="muted">informe início e fim das aulas para entrarem na agenda</span>'}</p>` : ''}
   <div class="stack-h">
     <button type="button" class="btn primary" data-act="enviarMaterial">Enviar arquivo</button>
     <button type="button" class="btn" data-act="novo">Guardar um link</button>
@@ -1037,6 +1095,319 @@ async function lerArquivoNoForm(file) {
   }
 }
 
+/* ---------- v3.4: turmas, relatório anual, pós-graduação, editais, convites, vida funcional ---------- */
+const PASTA_RELATORIOS = '12 Relatórios anuais';
+const DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/* Horário das turmas: "Qua 15:00-18:00; Sáb 13:00-14:00 (aula SIGAA)" */
+function parseAulas(txt) {
+  const out = [];
+  for (const parte of String(txt || '').split(/[;\n]+/)) {
+    const m = parte.match(/(dom|seg|ter|qua|qui|sex|s[áa]b)[a-zçá-]*\.?\s*(\d{1,2})(?:[:h](\d{2}))?\s*(?:-|–|às|a|até)\s*(\d{1,2})(?:[:h](\d{2}))?/i);
+    if (!m) continue;
+    const dow = DIAS_SEM.indexOf(m[1].toLowerCase().replace('sab', 'sáb'));
+    const obs = (parte.match(/\(([^)]+)\)/) || [])[1] || '';
+    out.push({ dow, ini: `${m[2].padStart(2, '0')}:${m[3] || '00'}`, fim: `${m[4].padStart(2, '0')}:${m[5] || '00'}`, obs });
+  }
+  return out;
+}
+function eventosAulas(iniIso, fimIso) {
+  const ev = [];
+  for (const d of live('disciplinas')) {
+    if (d.situacao === 'Encerrada' || !d.inicioSemestre || !d.fimSemestre) continue;
+    const aulas = parseAulas(d.aulas); if (!aulas.length) continue;
+    const a = iniIso > d.inicioSemestre ? iniIso : d.inicioSemestre, b = fimIso < d.fimSemestre ? fimIso : d.fimSemestre;
+    if (a > b) continue;
+    for (let x = parseDate(a), k = 0; isoDay(x) <= b && k < 200; x = addDias(x, 1), k++) {
+      for (const au of aulas) if (au.dow === x.getDay()) ev.push({ data: isoDay(x), hora: au.ini, horaFim: au.fim, txt: 'Aula: ' + d.nome + (au.obs ? ' (' + au.obs + ')' : ''), local: d.sala || '', cls: 'evaula', col: 'disciplinas', id: d.id, tipo: 'Aula' });
+    }
+  }
+  return ev;
+}
+function horarioSemanaHTML() {
+  const linhas = [];
+  for (const d of live('disciplinas')) {
+    if (d.situacao === 'Encerrada') continue;
+    for (const a of parseAulas(d.aulas)) linhas.push({ dow: a.dow, ini: a.ini, fim: a.fim, nome: d.nome, sala: d.sala, obs: a.obs, id: d.id, sem: !d.inicioSemestre });
+  }
+  if (!linhas.length) return '';
+  linhas.sort((a, b) => ((a.dow + 6) % 7) - ((b.dow + 6) % 7) || a.ini.localeCompare(b.ini));
+  const nomes = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  return `<section class="bloco"><h2 class="bloco-titulo">Horário da semana</h2><ul class="horario">${linhas.map(l => `<li><a href="#disciplina/${esc(l.id)}"><span class="h-dia">${nomes[l.dow]}</span><span class="h-hora">${esc(l.ini)}–${esc(l.fim)}</span><span class="h-nome">${esc(l.nome)}${l.obs ? ' <span class="muted">(' + esc(l.obs) + ')</span>' : ''}${l.sala ? ' <span class="muted">· ' + esc(l.sala) + '</span>' : ''}</span></a></li>`).join('')}</ul>
+    ${linhas.some(l => l.sem) ? '<p class="small muted">Para as aulas aparecerem na agenda, informe o início e o fim do semestre na disciplina.</p>' : ''}</section>`;
+}
+
+/* Semestre corrente (jan-jun, jul-dez) */
+function semestreDe(d) { const x = d || today(); return x.getMonth() < 6 ? { ini: `${x.getFullYear()}-01-01`, fim: `${x.getFullYear()}-06-30`, nome: x.getFullYear() + '.1' } : { ini: `${x.getFullYear()}-07-01`, fim: `${x.getFullYear()}-12-31`, nome: x.getFullYear() + '.2' }; }
+
+/* Convites */
+function limiteConvites() { return Number(S.config && S.config.limiteConvites) || 8; }
+function usoConvites() {
+  const s = semestreDe();
+  return live('atividades').filter(a => a.eixo === 'Bancas e pareceres' && a.data >= s.ini && a.data <= s.fim).length;
+}
+const EIXO_DO_CONVITE = { 'Banca': 'Bancas e pareceres', 'Parecer': 'Bancas e pareceres', 'Comissão': 'Gestão', 'Palestra ou mesa': 'Palestras e eventos', 'Outro': '' };
+const CAT_DO_CONVITE = { 'Parecer': 'Parecer para periódico', 'Comissão': 'Comissão', 'Palestra ou mesa': 'Palestra proferida' };
+async function aceitarConvite(id) {
+  const c = S.convites.find(x => x.id === id); if (!c) return;
+  const eixo = EIXO_DO_CONVITE[c.tipo] || '';
+  const at = { id: uid(), criado: now(), descricao: c.descricao, eixo, categoria: CAT_DO_CONVITE[c.tipo] || '', data: c.dataAtividade || isoDay(today()), local: c.origem || '', comprovanteStatus: 'Pendente', lattes: false };
+  upsert('convites', Object.assign({}, c, { situacao: 'Aceito', atividadeId: at.id, respondido: isoDay(today()) }));
+  if (eixo) { upsert('atividades', at); await commit(); toast('Convite aceito. Já está nas atividades' + (c.dataAtividade ? ' e na agenda.' : '.'), 6000); festa(); }
+  else { await commit(); openForm('atividades', null, at); toast('Convite aceito. Complete o eixo da atividade.'); }
+}
+function vConvites() {
+  const ord = (a, b) => (a.prazoResposta || '9999').localeCompare(b.prazoResposta || '9999');
+  const abertos = live('convites').filter(c => c.situacao === 'Aguardando resposta').sort(ord);
+  const outros = live('convites').filter(c => c.situacao !== 'Aguardando resposta').sort((a, b) => (b.recebido || '').localeCompare(a.recebido || ''));
+  const lim = limiteConvites(), uso = usoConvites(), s = semestreDe();
+  const pct = Math.min(100, Math.round(uso / lim * 100));
+  const card = c => {
+    const d = daysUntil(c.prazoResposta);
+    return `<details class="card convite"><summary><span class="title">${esc(c.descricao)}</span><span class="sub">${esc([c.tipo, c.origem, c.dataAtividade ? 'em ' + fmtDate(c.dataAtividade) : ''].filter(Boolean).join(' · '))}</span>
+      <span class="tags">${tagStatus(c.situacao)}${c.situacao === 'Aguardando resposta' && d !== null ? `<span class="tag ${d < 0 ? 'crit' : d <= 3 ? 'warn' : 'plain'}">Responder ${esc(quando(c.prazoResposta))}</span>` : ''}</span></summary>
+      <div class="card-body">${c.obs ? `<p class="small muted">${esc(c.obs)}</p>` : ''}
+        <div class="actions">${c.situacao === 'Aguardando resposta' ? `<button class="btn small primary" type="button" data-act="convAceitar" data-id="${esc(c.id)}">${uso >= lim && EIXO_DO_CONVITE[c.tipo] === 'Bancas e pareceres' ? 'Aceitar mesmo acima do limite' : 'Aceitar'}</button><button class="btn small" type="button" data-act="convRecusar" data-col="convites" data-id="${esc(c.id)}">Recusar</button>` : ''}
+        <button class="btn small ghost" type="button" data-act="editar" data-col="convites" data-id="${esc(c.id)}">Editar</button><button class="btn small ghost danger" type="button" data-act="apagar" data-col="convites" data-id="${esc(c.id)}">Excluir</button></div></div></details>`;
+  };
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Convites</h1><p>Bancas, pareceres, comissões e palestras para responder. Aceitar já cria a atividade.</p></div>
+  <section class="panel limite">
+    <span class="eyebrow">Bancas e pareceres em ${esc(s.nome)}</span>
+    <h2>${uso} de ${lim}</h2>
+    <span class="prog ${uso >= lim ? 'cheio' : ''}" aria-hidden="true"><span style="width:${pct}%"></span></span>
+    <p class="small muted">${uso >= lim ? 'Você chegou ao limite que definiu. Cada novo sim sai do seu tempo de escrita.' : `Ainda cabem ${lim - uso} neste semestre.`}</p>
+    <div class="linha-limite"><label for="cLimite" class="small">Seu limite por semestre</label><input id="cLimite" type="number" min="1" max="60" value="${lim}"><button type="button" class="btn small" data-act="salvarLimite">Salvar</button></div>
+  </section>
+  <button type="button" class="btn primary" data-act="novo">Registrar convite</button>
+  <div class="list">${abertos.map(card).join('') || '<div class="empty">Nenhum convite esperando resposta.</div>'}</div>
+  ${outros.length ? `<details class="arquivo"><summary>Respondidos (${outros.length})</summary><div class="list">${outros.map(card).join('')}</div></details>` : ''}`;
+}
+
+/* Editais, relatórios e prestação de contas */
+const ED_FEITO = ['Entregue', 'Submetido', 'Não vou'];
+function vEditais() {
+  const todos = live('editais');
+  const abertos = todos.filter(e => !ED_FEITO.includes(e.situacao));
+  const comData = abertos.filter(e => e.prazo).sort((a, b) => a.prazo.localeCompare(b.prazo));
+  const semData = abertos.filter(e => !e.prazo);
+  const feitos = todos.filter(e => ED_FEITO.includes(e.situacao)).sort((a, b) => (b.prazo || '').localeCompare(a.prazo || ''));
+  const card = e => {
+    const d = daysUntil(e.prazo);
+    return `<details class="card edital"><summary><span class="title">${esc(e.nome)}</span><span class="sub">${esc([e.tipo, e.orgao, e.repete === 'Todo mês' ? 'todo mês' : ''].filter(Boolean).join(' · '))}</span>
+      <span class="tags">${tagStatus(e.situacao)}${e.prazo && !ED_FEITO.includes(e.situacao) ? `<span class="tag ${d < 0 ? 'crit' : d <= 15 ? 'warn' : 'plain'}">Prazo ${esc(quando(e.prazo))}</span>` : ''}</span></summary>
+      <div class="card-body">${e.obs ? `<p class="small muted">${esc(e.obs)}</p>` : ''}
+        <div class="actions">${!ED_FEITO.includes(e.situacao) ? `<button class="btn small primary" type="button" data-act="editalFeito" data-id="${esc(e.id)}">${e.tipo === 'Edital aberto' ? 'Submeti' : 'Entreguei'}</button>` : ''}
+        ${e.link ? `<a class="btn small" href="${esc(e.link)}" target="_blank" rel="noopener">Abrir</a>` : ''}
+        <button class="btn small ghost" type="button" data-act="editar" data-col="editais" data-id="${esc(e.id)}">Editar</button><button class="btn small ghost danger" type="button" data-act="apagar" data-col="editais" data-id="${esc(e.id)}">Excluir</button></div></div></details>`;
+  };
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Editais e prestação de contas</h1><p>Editais que você acompanha e relatórios com prazo. Atrasar relatório costuma bloquear novos editais.</p></div>
+  <button type="button" class="btn primary" data-act="novo">Adicionar edital ou prazo</button>
+  <div class="list">${comData.map(card).join('') || '<div class="empty">Nada com prazo em aberto.</div>'}</div>
+  ${semData.length ? `<section class="bloco"><h2 class="bloco-titulo">Sem data definida</h2><p class="small muted">Descubra o prazo e anote, para o app avisar.</p><div class="list">${semData.map(card).join('')}</div></section>` : ''}
+  ${feitos.length ? `<details class="arquivo"><summary>Entregues e encerrados (${feitos.length})</summary><div class="list">${feitos.map(card).join('')}</div></details>` : ''}`;
+}
+async function editalFeito(id) {
+  const e = S.editais.find(x => x.id === id); if (!e) return;
+  const antes = Object.assign({}, e);
+  upsert('editais', Object.assign({}, e, { situacao: e.tipo === 'Edital aberto' ? 'Submetido' : 'Entregue', entregue: isoDay(today()) }));
+  let prox = null;
+  if (e.repete === 'Todo mês' && e.prazo) {
+    const p = parseDate(e.prazo); const n = new Date(p.getFullYear(), p.getMonth() + 1, Math.min(p.getDate(), new Date(p.getFullYear(), p.getMonth() + 2, 0).getDate()));
+    prox = Object.assign({}, e, { id: uid(), criado: now(), prazo: isoDay(n), situacao: 'Acompanhar', entregue: '' });
+    upsert('editais', prox);
+  }
+  await commit(); festa();
+  toast(prox ? 'Entregue. Já deixei o do mês que vem na lista.' : 'Feito.', 6000, { label: 'Desfazer', fn: async () => { upsert('editais', antes); if (prox) removeRec('editais', prox.id); await commit('Desfeito.'); } });
+}
+
+/* Pós-graduação: painel do quadriênio por programa */
+let quadIni = 2025;
+const QUALIS_A = ['A1', 'A2', 'A3', 'A4'];
+function doPrograma(p, txt) { const t = (txt || '').toLowerCase(); return (p.sigla && t.includes(p.sigla.toLowerCase())) || (p.nome && t.includes(p.nome.toLowerCase())); }
+function linhaMeta(rot, val, meta) {
+  const pct = meta ? Math.min(100, Math.round(val / meta * 100)) : 0;
+  return `<div class="meta-linha"><div class="ml-top"><span>${esc(rot)}</span><strong>${val}${meta ? ' de ' + meta : ''}</strong></div>${meta ? `<span class="prog ${val >= meta ? 'ok' : ''}" aria-hidden="true"><span style="width:${pct}%"></span></span>` : '<span class="small muted">Sem meta definida. Anote o mínimo do regimento em "Editar".</span>'}</div>`;
+}
+function vPosgrad() {
+  const ini = String(quadIni), fim = String(quadIni + 3);
+  const prod = live('producao').filter(p => ['Publicado', 'Aceito'].includes(p.situacao) && String(p.ano) >= ini && String(p.ano) <= fim);
+  const artigos = prod.filter(p => p.tipo === 'Artigo');
+  const porQ = {}; for (const a of artigos) { const q = a.qualis || 'Não informado'; porQ[q] = (porQ[q] || 0) + 1; }
+  const nA = artigos.filter(a => QUALIS_A.includes(a.qualis)).length;
+  const semQ = artigos.filter(a => !a.qualis || a.qualis === 'Não sei').length;
+  const emAndamento = live('producao').filter(p => ['Em elaboração', 'Submetido', 'Em avaliação', 'Em correção'].includes(p.situacao));
+  const cardP = p => {
+    const ori = live('orientandos').filter(o => doPrograma(p, o.programa));
+    const ativos = ori.filter(o => !orientEncerrado(o)).length;
+    const concl = ori.filter(o => o.situacao === 'Concluído' && o.fase !== 'Correções finais' && (o.prazoDefesa || '').slice(0, 4) >= ini && (o.prazoDefesa || '').slice(0, 4) <= fim).length;
+    const d = daysUntil(p.recredenciamento);
+    return `<section class="panel programa">
+      <div class="prog-topo"><div><span class="eyebrow">${esc(p.vinculo || 'Vínculo não informado')}</span><h2>${esc(p.sigla || p.nome)}</h2><p class="small muted">${esc(p.nome && p.sigla ? p.nome : '')}</p></div>
+      <button type="button" class="btn small ghost" data-act="editar" data-col="programas" data-id="${esc(p.id)}">Editar</button></div>
+      ${p.recredenciamento ? `<p class="small"><strong>Recredenciamento:</strong> ${esc(fmtDate(p.recredenciamento))} <span class="tag ${d !== null && d < 180 ? 'warn' : 'plain'}">${esc(quando(p.recredenciamento))}</span></p>` : '<p class="small muted">Data do próximo recredenciamento não informada.</p>'}
+      ${linhaMeta('Artigos A1 a A4 no quadriênio', nA, Number(p.metaArtigosA) || 0)}
+      ${linhaMeta('Produção total no quadriênio', prod.length, Number(p.metaProducao) || 0)}
+      ${linhaMeta('Orientações concluídas no quadriênio', concl, Number(p.metaOrientacoes) || 0)}
+      <p class="small">${ativos} orientaç${ativos === 1 ? 'ão' : 'ões'} em andamento neste programa.</p>
+      ${p.obs ? `<p class="small muted">${esc(p.obs)}</p>` : ''}
+    </section>`;
+  };
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Pós-graduação</h1><p>O que você já tem para o recredenciamento em cada programa, no quadriênio da CAPES.</p></div>
+  <div class="chips">${[2021, 2025, 2029].map(q => `<button type="button" class="chip-btn" data-act="quad" data-q="${q}" aria-pressed="${quadIni === q}">${q}–${q + 3}</button>`).join('')}</div>
+  ${live('programas').map(cardP).join('') || '<div class="empty">Nenhum programa cadastrado.</div>'}
+  <button type="button" class="btn" data-act="novo">Adicionar programa</button>
+  <section class="bloco">
+    <h2 class="bloco-titulo">Sua produção no quadriênio</h2>
+    <p class="small">${prod.length} produç${prod.length === 1 ? 'ão' : 'ões'} publicadas ou aceitas entre ${ini} e ${fim}, sendo ${artigos.length} artigo${artigos.length === 1 ? '' : 's'}.</p>
+    ${artigos.length ? `<div class="qualis">${['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C', 'Sem Qualis', 'Não informado'].filter(q => porQ[q]).map(q => `<span class="q"><strong>${porQ[q]}</strong>${esc(q)}</span>`).join('')}</div>` : ''}
+    ${semQ ? `<p class="small"><strong>${semQ} artigo${semQ === 1 ? '' : 's'} sem Qualis informado.</strong> Abra a produção e preencha o estrato para o painel contar.</p><a class="btn small" href="#producao">Informar Qualis</a>` : ''}
+    <p class="small muted">${emAndamento.length} trabalho${emAndamento.length === 1 ? '' : 's'} ainda em elaboração ou avaliação. Converter esses em publicações é o que mais move este painel.</p>
+  </section>`;
+}
+
+/* Vida funcional */
+function marcosFuncionais() {
+  const pb = probatorio();
+  const ex = pb.ini;
+  const out = [{ data: isoDay(pb.fim), txt: 'Fim do estágio probatório (estabilidade)' }];
+  const it = parseDate((S.config && S.config.inicioIntersticio) || isoDay(ex));
+  const dur = Number(S.config && S.config.duracaoMeses) || 24;
+  for (let k = 1; k <= 4; k++) out.push({ data: isoDay(addMonths(it, dur * k)), txt: `Interstício para progressão (${k}ª): pode pedir avaliação para o próximo nível` });
+  for (let k = 1; k <= 2; k++) out.push({ data: isoDay(addMonths(ex, 60 * k)), txt: `Completa ${5 * k} anos de exercício: direito a licença para capacitação (até 3 meses) [VERIFICAR regras na PROGEPE]` });
+  out.push({ data: isoDay(addMonths(ex, 48)), txt: 'Completa 4 anos de exercício: pode pedir afastamento para pós-doutorado (Lei 8.112, art. 96-A) [VERIFICAR]' });
+  return out.sort((a, b) => a.data.localeCompare(b.data));
+}
+function vFuncional() {
+  const hoje = isoDay(today());
+  const marcos = marcosFuncionais().filter(m => m.data >= hoje).slice(0, 6);
+  const regs = live('funcional').sort((a, b) => (b.inicio || '').localeCompare(a.inicio || ''));
+  const futuros = regs.filter(r => (r.fim || r.inicio || '') >= hoje || !r.inicio), passados = regs.filter(r => r.inicio && (r.fim || r.inicio) < hoje);
+  const card = r => `<details class="card"><summary><span class="title">${esc(r.descricao || r.tipo)}</span><span class="sub">${esc([r.tipo, r.inicio ? fmtDate(r.inicio) + (r.fim ? ' a ' + fmtDate(r.fim) : '') : ''].filter(Boolean).join(' · '))}</span><span class="tags">${tagStatus(r.situacao)}</span></summary>
+    <div class="card-body">${r.obs ? `<p class="small muted">${esc(r.obs)}</p>` : ''}<div class="actions"><button class="btn small ghost" type="button" data-act="editar" data-col="funcional" data-id="${esc(r.id)}">Editar</button><button class="btn small ghost danger" type="button" data-act="apagar" data-col="funcional" data-id="${esc(r.id)}">Excluir</button></div></div></details>`;
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Vida funcional</h1><p>Férias, afastamentos, licenças e as datas da carreira que valem dinheiro ou tempo.</p></div>
+  <section class="panel"><span class="eyebrow">Próximos marcos da carreira</span>
+    <ol class="marcos">${marcos.map(m => `<li><span class="mdata">${esc(fmtDate(m.data))}</span><span>${esc(m.txt)}</span><span class="small muted">${esc(quando(m.data))}</span></li>`).join('')}</ol>
+    <p class="small muted">Calculados a partir do início do exercício e do interstício (Ajustes). Confirme as regras com a CPPD e a PROGEPE.</p></section>
+  <button type="button" class="btn primary" data-act="novo">Registrar férias, afastamento ou licença</button>
+  <div class="list">${futuros.map(card).join('') || '<div class="empty">Nada planejado. Registre as férias assim que marcar no sistema.</div>'}</div>
+  ${passados.length ? `<details class="arquivo"><summary>Anteriores (${passados.length})</summary><div class="list">${passados.map(card).join('')}</div></details>` : ''}`;
+}
+
+/* Relatório anual de atividades */
+let relAno = null;
+function dadosRelatorio(ano) {
+  const y = String(ano), ini = y + '-01-01', fim = y + '-12-31';
+  const noAno = a => { const f = a.emAndamento ? fim : (a.dataFim || a.data); return a.data && a.data <= fim && (f || a.data) >= ini; };
+  const at = live('atividades').filter(a => noAno(a) && (daysUntil(a.data) ?? 0) <= 0).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const porEixo = {}; for (const a of at) (porEixo[a.eixo || 'Outros'] = porEixo[a.eixo || 'Outros'] || []).push(a);
+  const ori = live('orientandos').filter(o => { const ing = (o.ingresso || '').slice(0, 4) || ((o.obs || '').match(/Ingresso:\s*(\d{4})/) || [])[1] || '0000'; const fimO = o.situacao === 'Concluído' && o.fase !== 'Correções finais' ? (o.prazoDefesa || '').slice(0, 4) || '9999' : '9999'; return o.situacao !== 'Desligado' && ing <= y && fimO >= y; });
+  const prod = live('producao').filter(p => String(p.ano) === y);
+  const proj = live('projetos').filter(p => (!p.inicio || p.inicio <= fim) && (!p.fim || p.fim >= ini) && p.situacao !== 'Proposta');
+  const cursos = live('cursos').filter(c => c.situacao === 'Concluído' && (c.conclusao || '').slice(0, 4) === y);
+  const disc = live('disciplinas').filter(d => !d.semestre || String(d.semestre).startsWith(y));
+  const horas = at.reduce((s, a) => s + (Number(a.cargaHoraria) || 0), 0);
+  return { y, at, porEixo, ori, prod, proj, cursos, disc, horas };
+}
+function textoRelatorio(ano) {
+  const r = dadosRelatorio(ano);
+  const L = [`RELATÓRIO DE ATIVIDADES DOCENTES ${r.y}`, ''];
+  L.push('1. ENSINO');
+  r.disc.forEach(d => L.push(`- ${d.nome} (${[d.nivel, d.curso, d.semestre, d.cargaHoraria ? d.cargaHoraria + ' h' : ''].filter(Boolean).join(', ')})`));
+  (r.porEixo['Ensino'] || []).forEach(a => L.push(`- ${a.descricao} (${periodoTxt(a)})`));
+  L.push('', '2. ORIENTAÇÃO');
+  r.ori.forEach(o => L.push(`- ${o.nome}: ${o.nivel}, ${o.programa || ''}${o.situacao === 'Concluído' && o.fase !== 'Correções finais' ? ' (concluída)' : ' (em andamento)'}`));
+  (r.porEixo['Orientação'] || []).forEach(a => L.push(`- ${a.descricao}`));
+  L.push('', '3. PESQUISA');
+  r.proj.filter(p => /Pesquisa|Grupo/.test(p.tipo || '')).forEach(p => L.push(`- Projeto/grupo: ${p.nome}${p.papel ? ' (' + p.papel + ')' : ''}`));
+  r.prod.forEach(p => L.push(`- ${p.tipo}: ${p.titulo}. ${p.veiculo || ''} (${p.situacao}${p.qualis ? ', Qualis ' + p.qualis : ''})`));
+  (r.porEixo['Pesquisa'] || []).forEach(a => L.push(`- ${a.descricao}`));
+  L.push('', '4. EXTENSÃO');
+  r.proj.filter(p => p.tipo === 'Extensão').forEach(p => L.push(`- Projeto: ${p.nome}${p.papel ? ' (' + p.papel + ')' : ''}`));
+  (r.porEixo['Extensão'] || []).forEach(a => L.push(`- ${a.descricao} (${periodoTxt(a)})`));
+  L.push('', '5. GESTÃO E REPRESENTAÇÃO');
+  (r.porEixo['Gestão'] || []).forEach(a => L.push(`- ${a.descricao} (${periodoTxt(a)})`));
+  L.push('', '6. BANCAS E PARECERES');
+  (r.porEixo['Bancas e pareceres'] || []).forEach(a => L.push(`- ${a.descricao} (${fmtDate(a.data)}${a.local ? ', ' + a.local : ''})`));
+  L.push('', '7. PALESTRAS, EVENTOS E COMISSÕES CIENTÍFICAS');
+  (r.porEixo['Palestras e eventos'] || []).forEach(a => L.push(`- ${a.descricao} (${fmtDate(a.data)}${a.local ? ', ' + a.local : ''})`));
+  L.push('', '8. CAPACITAÇÃO');
+  r.cursos.forEach(c => L.push(`- ${c.nome} (${c.plataforma || ''}${c.cargaHoraria ? ', ' + c.cargaHoraria + ' h' : ''})`));
+  const outros = Object.keys(r.porEixo).filter(k => !['Ensino', 'Orientação', 'Pesquisa', 'Extensão', 'Gestão', 'Bancas e pareceres', 'Palestras e eventos'].includes(k));
+  if (outros.length) { L.push('', '9. OUTRAS ATIVIDADES'); outros.forEach(k => r.porEixo[k].forEach(a => L.push(`- ${a.descricao} (${fmtDate(a.data)})`))); }
+  return L.join('\n');
+}
+function vRelatorio() {
+  const anos = [...new Set(live('atividades').map(a => (a.data || '').slice(0, 4)).filter(Boolean))].sort();
+  if (!relAno) relAno = String(today().getFullYear());
+  if (!anos.includes(relAno)) anos.push(relAno);
+  const r = dadosRelatorio(relAno);
+  const n = k => (r.porEixo[k] || []).length;
+  const linhas = [['Disciplinas', r.disc.length], ['Orientações', r.ori.length], ['Produção bibliográfica', r.prod.length], ['Projetos', r.proj.length], ['Atividades de ensino', n('Ensino')], ['Pesquisa', n('Pesquisa')], ['Extensão', n('Extensão')], ['Gestão', n('Gestão')], ['Bancas e pareceres', n('Bancas e pareceres')], ['Palestras e eventos', n('Palestras e eventos')], ['Cursos concluídos', r.cursos.length]];
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Relatório anual</h1><p>Montado com o que está no app. Serve de base para o relatório do departamento, o probatório e a progressão.</p></div>
+  <div class="chips">${anos.sort().map(a => `<button type="button" class="chip-btn" data-act="relAno" data-a="${a}" aria-pressed="${relAno === a}">${a}</button>`).join('')}</div>
+  <section class="panel"><table class="resumo"><tbody>${linhas.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${v}</td></tr>`).join('')}</tbody></table>
+  ${r.horas ? `<p class="small muted">${r.horas} horas registradas nas atividades do ano.</p>` : ''}</section>
+  <div class="stack">
+    <button type="button" class="btn primary big" data-act="relDoc">Gerar documento no Drive</button>
+    <button type="button" class="btn big" data-act="relCopiar">Copiar texto</button>
+  </div>
+  <details class="bloco arquivo"><summary><span class="bloco-titulo">Ver o texto</span></summary><pre class="rel-texto">${esc(textoRelatorio(relAno))}</pre></details>
+  <p class="small muted">O formato oficial do relatório do DEd pode ser outro [VERIFICAR]. Este texto é para colar e ajustar.</p>`;
+}
+async function relatorioDoc() {
+  if (!navigator.onLine) { toast('Sem internet. Use "Copiar texto".'); return; }
+  if (!hasToken()) { const ok = await connect(); if (ok) toast('Conectado. Toque em "Gerar documento" de novo.'); return; }
+  toast('Gerando documento no Drive...', 10000);
+  try {
+    const txt = textoRelatorio(relAno);
+    const html = '<html><body>' + txt.split('\n').map(l => /^\d\.|^RELATÓRIO/.test(l) ? `<h2>${esc(l)}</h2>` : l ? `<p>${esc(l)}</p>` : '').join('') + '</body></html>';
+    const folder = await ensureFolder(PASTA_RELATORIOS);
+    const r = await multipartUpload({ name: `Relatório de atividades ${relAno}`, parents: [folder], mimeType: 'application/vnd.google-apps.document' }, new Blob([html], { type: 'text/html' }), 'text/html');
+    toast('Documento criado em "' + PASTA_RELATORIOS + '".', 4000);
+    if (r.webViewLink) window.open(r.webViewLink, '_blank', 'noopener');
+  } catch (e) { toast(e.status === 401 ? 'A sessão do Google expirou. Tente de novo.' : 'Não consegui gerar o documento.', 5000); }
+}
+
+/* Eventos extras para a agenda e pendências das novas seções */
+function eventosExtras(iniIso, fimIso) {
+  const ev = [];
+  const dentro = s => s && s >= iniIso && s <= fimIso;
+  for (const e of live('editais')) if (!ED_FEITO.includes(e.situacao) && dentro(e.prazo)) ev.push({ data: e.prazo, txt: (e.tipo === 'Edital aberto' ? 'Edital: ' : 'Prazo: ') + e.nome, cls: 'evedital', col: 'editais', id: e.id, tipo: e.tipo || 'Prazo' });
+  for (const c of live('convites')) if (c.situacao === 'Aguardando resposta' && dentro(c.prazoResposta)) ev.push({ data: c.prazoResposta, txt: 'Responder convite: ' + c.descricao, cls: 'evconv', col: 'convites', id: c.id, tipo: 'Convite' });
+  for (const f of live('funcional')) {
+    if (!f.inicio) continue;
+    const a = f.inicio, b = f.fim || f.inicio;
+    for (let x = parseDate(a > iniIso ? a : iniIso), k = 0; isoDay(x) <= (b < fimIso ? b : fimIso) && k < 62; x = addDias(x, 1), k++) ev.push({ data: isoDay(x), txt: (f.tipo || '') + (f.descricao ? ': ' + f.descricao : ''), cls: 'evfunc', col: 'funcional', id: f.id, tipo: f.tipo || 'Funcional' });
+  }
+  for (const m of marcosFuncionais()) if (dentro(m.data) && !/estágio probatório/.test(m.txt)) ev.push({ data: m.data, txt: m.txt, cls: 'evfunc', col: '', id: '', tipo: 'Carreira' });
+  return ev.concat(eventosAulas(iniIso, fimIso));
+}
+function pendenciasExtras(add) {
+  for (const e of live('editais')) {
+    if (ED_FEITO.includes(e.situacao) || !e.prazo) continue;
+    const d = daysUntil(e.prazo);
+    if (d <= 15) add({ tipo: 'edital', ord: d < 0 ? 0 : 1, nivel: d < 0 ? 'crit' : 'warn', col: 'editais', id: e.id, eixo: '', titulo: e.nome, sub: d < 0 ? `Prazo passou há ${-d} dia${-d === 1 ? '' : 's'}. Já entregou?` : 'Prazo ' + quando(e.prazo), acoes: [['editalFeito', e.tipo === 'Edital aberto' ? 'Submeti' : 'Já entreguei'], ['editar', 'Abrir']] });
+  }
+  for (const c of live('convites')) {
+    if (c.situacao !== 'Aguardando resposta') continue;
+    const d = daysUntil(c.prazoResposta), r = daysUntil(c.recebido);
+    if ((d !== null && d <= 3) || (r !== null && r <= -5)) add({ tipo: 'convite', ord: 1, nivel: d !== null && d < 0 ? 'crit' : 'warn', col: 'convites', id: c.id, eixo: '', titulo: 'Responder: ' + c.descricao, sub: d !== null ? 'Resposta ' + quando(c.prazoResposta) : 'Recebido há ' + (-r) + ' dias', acoes: [['convAceitar', 'Aceitar'], ['convRecusar', 'Recusar']] });
+  }
+  for (const f of live('funcional')) {
+    const d = daysUntil(f.inicio);
+    if (f.situacao === 'Planejado' && d !== null && d >= 0 && d <= 45) add({ tipo: 'funcional', ord: 2, nivel: 'warn', col: 'funcional', id: f.id, eixo: 'Funcional', titulo: `${f.tipo} a partir de ${fmtDate(f.inicio)}`, sub: 'Ainda não consta como solicitado no sistema.', acoes: [['funcSolicitado', 'Já solicitei'], ['editar', 'Abrir']] });
+  }
+  for (const p of live('programas')) {
+    const d = daysUntil(p.recredenciamento);
+    if (d !== null && d >= 0 && d <= 120) add({ tipo: 'recred', ord: 3, nivel: 'info', col: 'programas', id: p.id, eixo: 'Pesquisa', titulo: `Recredenciamento no ${p.sigla || p.nome}`, sub: quando(p.recredenciamento) + '. Confira o painel da pós-graduação.', acoes: [['irPosgrad', 'Ver painel']] });
+  }
+}
+
 /* ---------- Cálculos ---------- */
 function intersticio() {
   const ini = parseDate(S.config.inicioIntersticio) || parseDate('2025-08-01');
@@ -1127,6 +1498,7 @@ function pendencias() {
     if (o.situacao === 'Ativo' && !o.prazoMarco && !o.prazoDefesa) add({ tipo: 'semprazo', ord: 5, nivel: 'info', col: 'orientandos', id: o.id, eixo: 'Orientação',
       titulo: `${o.nome}: sem prazos cadastrados`, sub: 'Defina o próximo marco e a data.', acoes: [['editar', 'Completar dados']] });
   }
+  pendenciasExtras(add);
   return out.sort((a, b) => a.ord - b.ord);
 }
 
@@ -1153,6 +1525,7 @@ function proximosDias(n) {
   for (const c of live('compromissos')) if (!c.feito && dentro(c.data)) itens.push({ data: c.data, txt: (c.hora ? c.hora + ' ' : '') + c.titulo, cls: 'evc', col: 'compromissos', id: c.id });
   for (const c of live('cursos')) if (c.situacao !== 'Concluído' && dentro(c.prazo)) itens.push({ data: c.prazo, txt: 'Prazo do curso: ' + c.nome, cls: 'evcur', col: 'cursos', id: c.id });
   for (const m of probatorio().marcos) if (dentro(m.data)) itens.push({ data: m.data, txt: m.txt, cls: 'evprob', col: '', id: '' });
+  for (const e of eventosExtras(isoDay(today()), isoDay(addDias(today(), n)))) if (e.cls !== 'evaula' && e.col) itens.push({ data: e.data, txt: e.txt, cls: e.cls, col: e.col, id: e.id });
   return itens.sort((a, b) => a.data.localeCompare(b.data) || (a.txt || '').localeCompare(b.txt || ''));
 }
 
@@ -1171,8 +1544,8 @@ function rotuloDia(s) {
 }
 
 /* ---------- Renderização ---------- */
-const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config', 'agenda', 'cursos', 'materiais', 'disciplina'];
-const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais', agenda: 'mais', cursos: 'mais', materiais: 'mais', disciplina: 'mais' };
+const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config', 'agenda', 'cursos', 'materiais', 'disciplina', 'relatorio', 'posgrad', 'editais', 'convites', 'funcional'];
+const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais', agenda: 'mais', cursos: 'mais', materiais: 'mais', disciplina: 'mais', relatorio: 'mais', posgrad: 'mais', editais: 'mais', convites: 'mais', funcional: 'mais' };
 let filtro = { q: '', eixo: '', modo: 'todas' };
 let dossiePeriodo = null;
 let focoPulados = new Set();
@@ -1185,7 +1558,7 @@ function currentView() {
 }
 function colDaView() {
   const v = currentView();
-  return ({ orientandos: 'orientandos', projetos: 'projetos', producao: 'producao', metas: 'metas', cursos: 'cursos', agenda: 'compromissos', materiais: 'materiais', disciplina: 'materiais' })[v] || 'atividades';
+  return ({ orientandos: 'orientandos', projetos: 'projetos', producao: 'producao', metas: 'metas', cursos: 'cursos', agenda: 'compromissos', materiais: 'materiais', disciplina: 'materiais', posgrad: 'programas', editais: 'editais', convites: 'convites', funcional: 'funcional', relatorio: 'atividades' })[v] || 'atividades';
 }
 function render() {
   if (!S) return;
@@ -1199,7 +1572,8 @@ function render() {
   const html = ({
     hoje: vHoje, atividades: vAtividades, orientandos: () => vLista('orientandos'), foco: vFoco, dossie: vDossie, mais: vMais,
     projetos: () => vLista('projetos'), producao: () => vLista('producao'), metas: () => vLista('metas'), config: vConfig,
-    agenda: vAgenda, cursos: vCursos, materiais: vMateriais, disciplina: vDisciplina
+    agenda: vAgenda, cursos: vCursos, materiais: vMateriais, disciplina: vDisciplina,
+    relatorio: vRelatorio, posgrad: vPosgrad, editais: vEditais, convites: vConvites, funcional: vFuncional
   })[v]();
   const view = $('#view');
   view.innerHTML = html;
@@ -1210,7 +1584,7 @@ function render() {
   if (meta && cor) meta.setAttribute('content', cor);
   updateSyncUI();
 }
-const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos', agenda: 'agen', cursos: 'dos', materiais: 'mat', disciplina: 'mat' };
+const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos', agenda: 'agen', cursos: 'dos', materiais: 'mat', disciplina: 'mat', relatorio: 'dos', posgrad: 'ori', editais: 'ativ', convites: 'agen', funcional: 'hoje' };
 let ultimaView = null;
 
 // Pequena comemoração ao concluir algo (desligada para quem prefere menos movimento).
@@ -1231,7 +1605,7 @@ function festa() {
 }
 
 function tagStatus(s) {
-  const map = { 'Pendente': 'warn', 'Arquivado': 'ok', 'Não se aplica': 'plain', 'Ativo': 'ok', 'Concluído': 'plain', 'Concluída': 'plain', 'Desligado': 'plain', 'Em andamento': 'ok', 'Proposta': 'warn', 'Suspenso': 'crit', 'Aberta': 'warn', 'Publicado': 'ok', 'Aceito': 'ok', 'Recusado': 'crit', 'Submetido': 'warn', 'Em avaliação': 'warn', 'Em correção': 'warn', 'Em elaboração': 'plain', 'A fazer': 'warn', 'Planejada': 'plain', 'Encerrada': 'plain' };
+  const map = { 'Pendente': 'warn', 'Arquivado': 'ok', 'Não se aplica': 'plain', 'Ativo': 'ok', 'Concluído': 'plain', 'Concluída': 'plain', 'Desligado': 'plain', 'Em andamento': 'ok', 'Proposta': 'warn', 'Suspenso': 'crit', 'Aberta': 'warn', 'Publicado': 'ok', 'Aceito': 'ok', 'Recusado': 'crit', 'Submetido': 'warn', 'Em avaliação': 'warn', 'Em correção': 'warn', 'Em elaboração': 'plain', 'A fazer': 'warn', 'Planejada': 'plain', 'Encerrada': 'plain', 'Aguardando resposta': 'warn', 'Aceito': 'ok', 'Recusado': 'plain', 'Acompanhar': 'warn', 'Vou submeter': 'info', 'Entregue': 'ok', 'Não vou': 'plain', 'Planejado': 'warn', 'Solicitado': 'info', 'Aprovado': 'ok', 'Usufruído': 'plain' };
   const txt = s === 'Pendente' ? 'Sem comprovante' : s === 'Arquivado' ? 'Comprovante ok' : s;
   return s ? `<span class="tag ${map[s] || 'plain'}">${esc(txt)}</span>` : '';
 }
@@ -1472,16 +1846,40 @@ function vMais() {
     materiais: '<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>',
     config: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'
   };
-  const tile = (h, l, n, cls) => `<a class="ladrilho ${cls}" href="#${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[h]}</svg><span class="l">${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</a>`;
+  Object.assign(ic, {
+    relatorio: '<path d="M6 3h9l3 3v15H6z"/><path d="M9 15v3M12 12v6M15 9v9"/>',
+    posgrad: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+    editais: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/><circle cx="18" cy="18" r="3.2"/>',
+    convites: '<path d="M3 7h18v11H3z"/><path d="m3 7 9 6 9-6"/>',
+    funcional: '<path d="M4 8h16v12H4z"/><path d="M9 8V5h6v3M4 13h16"/>'
+  });
+  const tile = (h, l, n, cls) => `<a class="ladrilho ${cls}" href="#${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[h]}</svg><span class="l">${l}</span>${n !== '' && n !== 0 ? `<span class="n">${n}</span>` : ''}</a>`;
+  const convAbertos = live('convites').filter(c => c.situacao === 'Aguardando resposta').length;
+  const edAbertos = live('editais').filter(e => !ED_FEITO.includes(e.situacao) && e.prazo && daysUntil(e.prazo) <= 30).length;
   return `
   <div class="view-head"><h1 class="titulo-secao">Mais</h1></div>
-  <nav class="ladrilhos" aria-label="Outras seções">
-    ${tile('agenda', 'Agenda do mês', eventosAgenda(isoDay(today()), isoDay(addDias(today(), 7))).filter(e => !e.feito).length || '', 'l-roxo grande')}
-    ${tile('cursos', 'Cursos e probatório', live('cursos').filter(c => c.situacao !== 'Concluído').length, 'l-laranja')}
-    ${tile('materiais', 'Materiais didáticos', live('disciplinas').filter(d => d.situacao !== 'Encerrada').length, 'l-lima')}
-    ${tile('dossie', 'Dossiê de progressão', '', 'l-laranja grande')}
-    ${tile('projetos', 'Projetos e vínculos', live('projetos').length, 'l-verde')}
+  <h2 class="grupo">Dia a dia</h2>
+  <nav class="ladrilhos" aria-label="Dia a dia">
+    ${tile('agenda', 'Agenda do mês', eventosAgenda(isoDay(today()), isoDay(addDias(today(), 7))).filter(e => !e.feito && e.cls !== 'evaula').length || '', 'l-roxo grande')}
+    ${tile('convites', 'Convites', convAbertos || '', 'l-roxo')}
+    ${tile('editais', 'Editais e prazos', edAbertos || '', 'l-vermelho')}
+  </nav>
+  <h2 class="grupo">Ensino</h2>
+  <nav class="ladrilhos" aria-label="Ensino">
+    ${tile('materiais', 'Disciplinas, horário e materiais', live('disciplinas').filter(d => d.situacao !== 'Encerrada').length, 'l-lima grande')}
+  </nav>
+  <h2 class="grupo">Pesquisa e pós-graduação</h2>
+  <nav class="ladrilhos" aria-label="Pesquisa">
+    ${tile('posgrad', 'Painel da pós-graduação', '', 'l-verde grande')}
     ${tile('producao', 'Produção', live('producao').length, 'l-vermelho')}
+    ${tile('projetos', 'Projetos e vínculos', live('projetos').length, 'l-verde')}
+  </nav>
+  <h2 class="grupo">Carreira</h2>
+  <nav class="ladrilhos" aria-label="Carreira">
+    ${tile('cursos', 'Cursos e probatório', live('cursos').filter(c => c.situacao !== 'Concluído').length, 'l-laranja')}
+    ${tile('funcional', 'Vida funcional', '', 'l-amarelo')}
+    ${tile('dossie', 'Dossiê de progressão', '', 'l-laranja')}
+    ${tile('relatorio', 'Relatório anual', '', 'l-laranja')}
     ${tile('metas', 'Metas', live('metas').filter(m => m.situacao !== 'Concluída').length, 'l-amarelo')}
     ${tile('config', 'Ajustes e Google Drive', '', 'l-tinta')}
   </nav>
@@ -1866,6 +2264,7 @@ function presetDaView() {
   if (v === 'agenda') return { data: agendaSel || isoDay(today()) };
   if (v === 'disciplina') { const d = live('disciplinas').find(x => x.id === discAtual); return { disciplinaId: discAtual, semestre: d && d.semestre || '' }; }
   if (v === 'cursos') return { obrigatorio: false };
+  if (v === 'convites') return { recebido: isoDay(today()) };
   return {};
 }
 function openForm(col, id, preset) {
@@ -2027,6 +2426,16 @@ document.addEventListener('click', async (ev) => {
     else { agendaMes = new Date(agendaMes.getFullYear(), agendaMes.getMonth() + n, 1); agendaSel = isoDay(agendaMes); }
     render();
   }
+  else if (act === 'convAceitar') aceitarConvite(t.dataset.id);
+  else if (act === 'convRecusar') mudar('convites', t.dataset.id, { situacao: 'Recusado', respondido: isoDay(today()) }, 'Recusado. Tempo protegido.');
+  else if (act === 'salvarLimite') { const v = Number($('#cLimite').value); if (!(v > 0)) { toast('Informe um número.'); return; } S.config = Object.assign({}, S.config, { limiteConvites: v, upd: now() }); await commit('Limite salvo.'); }
+  else if (act === 'editalFeito') editalFeito(t.dataset.id);
+  else if (act === 'funcSolicitado') mudar('funcional', t.dataset.id, { situacao: 'Solicitado' }, 'Marcado como solicitado.');
+  else if (act === 'irPosgrad') location.hash = 'posgrad';
+  else if (act === 'quad') { quadIni = Number(t.dataset.q); render(); }
+  else if (act === 'relAno') { relAno = t.dataset.a; render(); }
+  else if (act === 'relDoc') relatorioDoc();
+  else if (act === 'relCopiar') { if (await copiarTexto(textoRelatorio(relAno))) toast('Texto copiado.'); else toast('Não consegui copiar.'); }
   else if (act === 'correcoesOk') mudar('orientandos', t.dataset.id, { situacao: 'Concluído', fase: 'Concluído' }, 'Orientação concluída. Já entra na fila do Lattes.');
   else if (act === 'compFeito') mudar('compromissos', t.dataset.id, { feito: true }, 'Resolvido.');
   else if (act === 'concluirCurso') { const c = S.cursos.find(x => x.id === t.dataset.id); if (c) mudar('cursos', c.id, { situacao: 'Concluído', conclusao: c.conclusao || isoDay(today()), horasFeitas: c.cargaHoraria || c.horasFeitas || '' }, 'Curso concluído. Anexe o certificado quando chegar.'); }

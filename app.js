@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -37,7 +37,7 @@ const CATEGORIAS = {
   'Palestras e eventos': ['Apresentação de trabalho', 'Palestra proferida', 'Mesa-redonda', 'Minicurso ministrado', 'Oficina ministrada', 'Participação em evento', 'Comissão científica de evento'],
   'Funcional': ['Portaria', 'Título acadêmico', 'Avaliação de desempenho', 'Progressão', 'Estágio probatório']
 };
-const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas'];
+const COLS = ['atividades', 'orientandos', 'projetos', 'producao', 'metas', 'cursos', 'compromissos', 'disciplinas', 'materiais'];
 
 // basic: aparece logo no formulário. O resto fica em "Mais detalhes", para registrar rápido.
 const SCHEMAS = {
@@ -112,6 +112,64 @@ const SCHEMAS = {
       { k: 'prazo', label: 'Até quando?', type: 'date', basic: true },
       { k: 'eixo', label: 'Eixo', type: 'select', options: EIXOS.concat(['Carreira']), half: true },
       { k: 'situacao', label: 'Situação', type: 'select', options: ['Aberta', 'Em andamento', 'Concluída'], def: 'Aberta', half: true },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  cursos: {
+    titulo: 'Cursos e formação', novo: 'Novo curso', editar: 'Editar curso',
+    fields: [
+      { k: 'nome', label: 'Nome do curso', type: 'text', req: true, basic: true, ph: 'Ex.: Trilha do PDI na ENAP' },
+      { k: 'situacao', label: 'Situação', type: 'chips', options: ['A fazer', 'Em andamento', 'Concluído'], def: 'A fazer', req: true, basic: true },
+      { k: 'prazo', label: 'Prazo para concluir', type: 'date', basic: true },
+      { k: 'obrigatorio', label: 'Exigido no estágio probatório', type: 'checkbox', basic: true },
+      { k: 'plataforma', label: 'Quem oferece', type: 'text', ph: 'ENAP, PREG/UFRPE, PROGEPE...' },
+      { k: 'cargaHoraria', label: 'Carga horária total (h)', type: 'number', half: true },
+      { k: 'horasFeitas', label: 'Horas já feitas', type: 'number', half: true },
+      { k: 'inicio', label: 'Início', type: 'date', half: true },
+      { k: 'conclusao', label: 'Concluído em', type: 'date', half: true },
+      { k: 'link', label: 'Link do curso', type: 'text' },
+      { k: 'certificadoStatus', label: 'Certificado', type: 'select', options: ['Pendente', 'Arquivado', 'Não se aplica'], def: 'Pendente', half: true },
+      { k: 'lattes', label: 'Já está no Lattes', type: 'checkbox' },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  compromissos: {
+    titulo: 'Agenda', novo: 'Novo compromisso', editar: 'Editar compromisso',
+    fields: [
+      { k: 'titulo', label: 'O quê?', type: 'text', req: true, basic: true, ph: 'Ex.: Reunião do colegiado' },
+      { k: 'data', label: 'Dia', type: 'date', req: true, basic: true, half: true },
+      { k: 'hora', label: 'Hora', type: 'time', basic: true, half: true },
+      { k: 'tipo', label: 'Tipo', type: 'chips', options: ['Aula', 'Reunião', 'Prazo', 'Evento', 'Banca', 'Orientação', 'Outro'], basic: true },
+      { k: 'dataFim', label: 'Até (se durar vários dias)', type: 'date', half: true },
+      { k: 'horaFim', label: 'Termina às', type: 'time', half: true },
+      { k: 'local', label: 'Onde', type: 'text' },
+      { k: 'feito', label: 'Já resolvido', type: 'checkbox' },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  disciplinas: {
+    titulo: 'Disciplinas', novo: 'Nova disciplina', editar: 'Editar disciplina',
+    fields: [
+      { k: 'nome', label: 'Nome da disciplina', type: 'text', req: true, basic: true },
+      { k: 'nivel', label: 'Nível', type: 'chips', options: ['Graduação', 'Pós-graduação', 'Formação continuada'], req: true, basic: true },
+      { k: 'curso', label: 'Curso ou programa', type: 'text', basic: true },
+      { k: 'semestre', label: 'Semestre atual', type: 'text', half: true, ph: '2026.2' },
+      { k: 'situacao', label: 'Situação', type: 'select', options: ['Em andamento', 'Planejada', 'Encerrada'], def: 'Em andamento', half: true },
+      { k: 'codigo', label: 'Código', type: 'text', half: true },
+      { k: 'cargaHoraria', label: 'Carga horária (h)', type: 'number', half: true },
+      { k: 'pasta', label: 'Link da pasta no Drive', type: 'text', hint: 'Opcional: a pasta onde você já guarda os arquivos desta disciplina.' },
+      { k: 'obs', label: 'Observações', type: 'textarea' }
+    ]
+  },
+  materiais: {
+    titulo: 'Materiais didáticos', novo: 'Novo material', editar: 'Editar material',
+    fields: [
+      { k: 'titulo', label: 'Nome do material', type: 'text', req: true, basic: true },
+      { k: 'disciplinaId', label: 'Disciplina', type: 'select', basic: true, options: () => live('disciplinas').sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR')).map(d => ({ v: d.id, l: d.nome })) },
+      { k: 'tipo', label: 'Tipo', type: 'chips', options: ['Plano de ensino', 'Aula ou slides', 'Roteiro de atividade', 'Texto de apoio', 'Avaliação', 'Ficha ou formulário', 'Vídeo ou link', 'Outro'], basic: true },
+      { k: 'link', label: 'Link (Drive, site ou vídeo)', type: 'text', basic: true, hint: 'Para mandar um arquivo do aparelho, use "Enviar arquivo" na página da disciplina.' },
+      { k: 'semestre', label: 'Semestre', type: 'text', half: true },
+      { k: 'autoria', label: 'Autoria', type: 'text', half: true, ph: 'Próprio, adaptado de...' },
       { k: 'obs', label: 'Observações', type: 'textarea' }
     ]
   }
@@ -334,7 +392,7 @@ function merge(a, b) {
     out[c] = [...m.values()];
   }
   const ca = a.config || {}, cb = b.config || {};
-  out.config = (cb.upd || '') > (ca.upd || '') ? cb : ca;
+  out.config = (cb.upd || '') > (ca.upd || '') ? Object.assign({}, ca, cb) : Object.assign({}, cb, ca);
   out.importados = Object.assign({}, a.importados || {}, b.importados || {});
   return out;
 }
@@ -442,7 +500,17 @@ function updateSyncUI() {
 }
 
 /* ---------- Comprovantes ---------- */
-let anexarId = null;
+let anexarId = null, arquivoCtx = null;
+async function startArquivo(ctx) {
+  if (!navigator.onLine) { toast('Para enviar arquivos é preciso internet.'); return; }
+  if (!hasToken()) {
+    const ok = await connect();
+    if (ok) toast('Conectado ao Google. Toque no botão de novo.');
+    return;
+  }
+  arquivoCtx = ctx; anexarId = null;
+  const inp = $('#fileComprovante'); inp.value = ''; inp.click();
+}
 async function startAnexar(id) {
   if (!navigator.onLine) { toast('Para enviar comprovantes é preciso internet.'); return; }
   if (!hasToken()) {
@@ -450,7 +518,7 @@ async function startAnexar(id) {
     if (ok) toast('Conectado ao Google. Toque em "Anexar comprovante" de novo.');
     return;
   }
-  anexarId = id;
+  anexarId = id; arquivoCtx = null;
   const inp = $('#fileComprovante'); inp.value = ''; inp.click();
 }
 async function uploadComprovante(file) {
@@ -471,6 +539,289 @@ async function uploadComprovante(file) {
     if (e.status === 404) { L.folders = {}; await saveLocal(); }
     toast(e.status === 401 ? 'A sessão do Google expirou. Toque em anexar de novo.' : 'O envio falhou. Tente de novo. (' + e.message.slice(0, 60) + ')', 5000);
   } finally { anexarId = null; }
+}
+
+/* ---------- Estágio probatório, cursos, agenda e materiais (v3.2) ---------- */
+const PASTA_CURSOS = '10 Cursos e capacitação';
+const PASTA_MATERIAIS = '11 Materiais didáticos';
+
+function fimDoMes(ini, n) { const d = addMonths(ini, n); d.setDate(d.getDate() - 1); return d; }
+function addDias(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+// Regras da Resolução CONSU/UFRPE nº 715/2026: 36 meses, ciclos nos meses 1-12, 13-24 e 25-32, homologação nos meses 33-36.
+function probatorio() {
+  const ini = parseDate((S.config && (S.config.inicioExercicio || S.config.inicioIntersticio)) || isoDay(today()));
+  const ciclos = [
+    { n: 1, ini, fim: fimDoMes(ini, 12), meta: 'Ter feito pelo menos 50% da carga horária do PDI (ENAP)' },
+    { n: 2, ini: addMonths(ini, 12), fim: fimDoMes(ini, 24), meta: 'Concluir 100% do PDI (ENAP)' },
+    { n: 3, ini: addMonths(ini, 24), fim: fimDoMes(ini, 32), meta: 'Concluir o Programa de Recepção de Docentes (Curso de Atualização Didático-Pedagógica)' }
+  ];
+  const fim = fimDoMes(ini, 36);
+  const t = today();
+  const mes = Math.min(36, Math.max(1, (t.getFullYear() - ini.getFullYear()) * 12 + t.getMonth() - ini.getMonth() + (t.getDate() >= ini.getDate() ? 1 : 0)));
+  const atual = ciclos.find(c => t >= c.ini && t <= c.fim);
+  const marcos = [];
+  for (const c of ciclos) {
+    marcos.push({ data: isoDay(addDias(c.fim, -30)), txt: `Chefia lança a avaliação do ${c.n}º ciclo no AvaliaGov (prazo)` });
+    marcos.push({ data: isoDay(c.fim), txt: `Fim do ${c.n}º ciclo. ${c.meta}` });
+  }
+  marcos.push({ data: isoDay(fim), txt: 'Fim do estágio probatório: homologação e portaria de estabilidade' });
+  return { ini, ciclos, fim, mes, atual, marcos, pct: Math.round(Math.min(36, mes) / 36 * 100) };
+}
+
+/* Agenda: tudo que tem data, de todas as seções */
+function eventosAgenda(iniIso, fimIso) {
+  const ev = [];
+  const dentro = s => s && s >= iniIso && s <= fimIso;
+  const espalha = (ini, fim, base) => {
+    if (!ini) return;
+    if (!fim || fim <= ini) { if (dentro(ini)) ev.push(Object.assign({ data: ini }, base)); return; }
+    let d = parseDate(ini); const f = parseDate(fim); let k = 0;
+    while (d <= f && k < 62) { const s = isoDay(d); if (dentro(s)) ev.push(Object.assign({ data: s, multi: true }, base)); d = addDias(d, 1); k++; }
+  };
+  for (const c of live('compromissos')) espalha(c.data, c.dataFim, { txt: c.titulo, hora: c.hora, horaFim: c.horaFim, local: c.local, cls: 'evc', col: 'compromissos', id: c.id, feito: !!c.feito, tipo: c.tipo || 'Compromisso' });
+  for (const a of live('atividades')) {
+    const longa = a.emAndamento || (a.dataFim && (parseDate(a.dataFim) - parseDate(a.data)) / 86400000 > 10);
+    if (longa) { if (dentro(a.data)) ev.push({ data: a.data, txt: 'Início: ' + a.descricao, cls: eixoClass(a.eixo), col: 'atividades', id: a.id, tipo: a.eixo }); }
+    else espalha(a.data, a.dataFim, { txt: a.descricao, cls: eixoClass(a.eixo), col: 'atividades', id: a.id, tipo: a.eixo });
+  }
+  for (const o of live('orientandos')) {
+    if (o.situacao !== 'Ativo') continue;
+    if (dentro(o.prazoMarco)) ev.push({ data: o.prazoMarco, txt: `${o.nome}: ${o.proximoMarco || 'próximo marco'}`, cls: 'ex5', col: 'orientandos', id: o.id, tipo: 'Orientação' });
+    if (dentro(o.prazoDefesa) && o.prazoDefesa !== o.prazoMarco) ev.push({ data: o.prazoDefesa, txt: `${o.nome}: prazo de defesa`, cls: 'ex5', col: 'orientandos', id: o.id, tipo: 'Orientação' });
+  }
+  for (const m of live('metas')) if (m.situacao !== 'Concluída' && dentro(m.prazo)) ev.push({ data: m.prazo, txt: 'Meta: ' + m.meta, cls: 'ex7', col: 'metas', id: m.id, tipo: 'Meta' });
+  for (const c of live('cursos')) if (c.situacao !== 'Concluído' && dentro(c.prazo)) ev.push({ data: c.prazo, txt: 'Prazo do curso: ' + c.nome, cls: 'evcur', col: 'cursos', id: c.id, tipo: 'Curso' });
+  for (const m of probatorio().marcos) if (dentro(m.data)) ev.push({ data: m.data, txt: m.txt, cls: 'evprob', col: '', id: '', tipo: 'Estágio probatório' });
+  return ev.sort((a, b) => a.data.localeCompare(b.data) || (a.hora || '99').localeCompare(b.hora || '99'));
+}
+
+function linkGoogleAgenda(e) {
+  const d = e.data.replace(/-/g, '');
+  let datas;
+  if (e.hora) {
+    const h = e.hora.replace(':', '') + '00';
+    const hf = (e.horaFim || '').replace(':', '');
+    const fimH = hf ? hf + '00' : String(Math.min(23, Number(e.hora.slice(0, 2)) + 1)).padStart(2, '0') + e.hora.slice(3, 5) + '00';
+    datas = `${d}T${h}/${d}T${fimH}`;
+  } else datas = `${d}/${isoDay(addDias(parseDate(e.data), 1)).replace(/-/g, '')}`;
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: e.txt, dates: datas, ctz: 'America/Recife' });
+  if (e.local) p.set('location', e.local);
+  return 'https://calendar.google.com/calendar/render?' + p.toString();
+}
+
+let agendaMes = null, agendaSel = null;
+function vAgenda() {
+  if (!agendaMes) { const t = today(); agendaMes = new Date(t.getFullYear(), t.getMonth(), 1); }
+  if (!agendaSel) agendaSel = isoDay(today());
+  const y = agendaMes.getFullYear(), m = agendaMes.getMonth();
+  const primeiro = new Date(y, m, 1), ultimo = new Date(y, m + 1, 0);
+  const ev = eventosAgenda(isoDay(primeiro), isoDay(ultimo));
+  const porDia = {};
+  for (const e of ev) (porDia[e.data] = porDia[e.data] || []).push(e);
+  const hojeIso = isoDay(today());
+  let cells = '';
+  for (let i = 0; i < primeiro.getDay(); i++) cells += '<span class="cal-vazio" aria-hidden="true"></span>';
+  for (let d = 1; d <= ultimo.getDate(); d++) {
+    const iso = isoDay(new Date(y, m, d));
+    const es = porDia[iso] || [];
+    const pontos = es.slice(0, 3).map(e => `<span class="dot ${e.cls}${e.feito ? ' feito' : ''}"></span>`).join('') + (es.length > 3 ? `<span class="mais-n">+${es.length - 3}</span>` : '');
+    cells += `<button type="button" class="cal-dia${iso === hojeIso ? ' hoje' : ''}${iso === agendaSel ? ' sel' : ''}${es.length ? ' tem' : ''}" data-act="diaAgenda" data-d="${iso}" aria-label="${d}${es.length ? ', ' + es.length + ' compromisso' + (es.length > 1 ? 's' : '') : ''}" aria-pressed="${iso === agendaSel}"><span class="n">${d}</span><span class="pontos">${pontos}</span></button>`;
+  }
+  const selDentro = agendaSel >= isoDay(primeiro) && agendaSel <= isoDay(ultimo);
+  const doDia = selDentro ? (porDia[agendaSel] || []) : eventosAgenda(agendaSel, agendaSel);
+  const itemEv = (e, comData) => `<li class="ev ${e.feito ? 'feito' : ''}">
+      <span class="ev-cor ${e.cls}" aria-hidden="true"></span>
+      <div class="ev-txt">
+        <span class="ev-meta">${comData ? esc(rotuloDia(e.data)) + ' · ' : ''}${e.hora ? esc(e.hora) + (e.horaFim ? '–' + esc(e.horaFim) : '') + ' · ' : ''}${esc(e.tipo || '')}</span>
+        <span class="ev-tit">${esc(e.txt)}</span>
+        ${e.local ? `<span class="ev-meta">${esc(e.local)}</span>` : ''}
+        <span class="ev-acoes">
+          ${e.col ? `<button type="button" class="btn small ghost" data-act="editar" data-col="${e.col}" data-id="${esc(e.id)}">Abrir</button>` : '<a class="btn small ghost" href="#cursos">Ver probatório</a>'}
+          ${e.col === 'compromissos' && !e.feito ? `<button type="button" class="btn small ghost" data-act="compFeito" data-col="compromissos" data-id="${esc(e.id)}">Feito</button>` : ''}
+          <a class="btn small ghost" href="${esc(linkGoogleAgenda(e))}" target="_blank" rel="noopener">Pôr no Google Agenda</a>
+        </span>
+      </div></li>`;
+  const selD = parseDate(agendaSel);
+  const proximos = eventosAgenda(hojeIso, isoDay(addDias(today(), 30))).filter(e => !e.feito);
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Agenda</h1><p>Tudo o que tem data no app, num mês só. Toque num dia.</p></div>
+  <section class="cal panel">
+    <div class="cal-topo">
+      <button type="button" class="btn ghost cal-nav" data-act="mesAgenda" data-n="-1" aria-label="Mês anterior">‹</button>
+      <h2>${esc(agendaMes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()))}</h2>
+      <button type="button" class="btn ghost cal-nav" data-act="mesAgenda" data-n="1" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="cal-semana" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+    <div class="cal-grade">${cells}</div>
+    <div class="cal-rodape"><button type="button" class="btn small ghost" data-act="mesAgenda" data-n="0">Voltar para hoje</button>
+      <span class="legenda"><span class="dot evc"></span>Compromisso <span class="dot evprob"></span>Probatório <span class="dot evcur"></span>Curso</span></div>
+  </section>
+  <section class="bloco">
+    <h2 class="bloco-titulo">${esc(selD.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()))}</h2>
+    ${doDia.length ? `<ul class="evs">${doDia.map(e => itemEv(e, false)).join('')}</ul>` : '<p class="small muted">Nada neste dia.</p>'}
+    <button type="button" class="btn primary big" data-act="novo">Novo compromisso neste dia</button>
+  </section>
+  <details class="bloco arquivo" ${proximos.length && proximos.length <= 8 ? 'open' : ''}>
+    <summary><span class="bloco-titulo">Próximos 30 dias (${proximos.length})</span></summary>
+    ${proximos.length ? `<ul class="evs">${proximos.map(e => itemEv(e, true)).join('')}</ul>` : '<p class="small muted">Nada nos próximos 30 dias.</p>'}
+  </details>`;
+}
+
+/* Cursos e estágio probatório */
+function progressoCurso(c) {
+  const ch = Number(c.cargaHoraria) || 0, feitas = Number(c.horasFeitas) || 0;
+  if (c.situacao === 'Concluído') return 100;
+  return ch ? Math.min(100, Math.round(feitas / ch * 100)) : null;
+}
+function cardCurso(c) {
+  const p = progressoCurso(c);
+  const d = daysUntil(c.prazo);
+  const vencido = c.situacao !== 'Concluído' && d !== null && d < 0;
+  return `<details class="card curso">
+    <summary>
+      <span class="title">${esc(c.nome)}</span>
+      <span class="sub">${esc([c.plataforma, c.cargaHoraria ? c.cargaHoraria + ' h' : ''].filter(Boolean).join(' · '))}</span>
+      ${p !== null && c.situacao !== 'Concluído' ? `<span class="prog" role="img" aria-label="${p}% feito"><span style="width:${p}%"></span></span>` : ''}
+      <span class="tags">${tagStatus(c.situacao)}${c.obrigatorio ? '<span class="tag info">Probatório</span>' : ''}${c.prazo && c.situacao !== 'Concluído' ? `<span class="tag ${vencido ? 'crit' : d <= 60 ? 'warn' : 'plain'}">Prazo: ${esc(fmtDate(c.prazo))}</span>` : ''}${c.situacao === 'Concluído' && c.certificadoStatus === 'Pendente' ? '<span class="tag warn">Sem certificado</span>' : ''}</span>
+    </summary>
+    <div class="card-body">
+      ${c.horasFeitas && c.cargaHoraria && c.situacao !== 'Concluído' ? `<p class="small"><strong>Feito:</strong> ${esc(c.horasFeitas)} de ${esc(c.cargaHoraria)} h</p>` : ''}
+      ${c.inicio ? `<p class="small"><strong>Início:</strong> ${esc(fmtDate(c.inicio))}${c.conclusao ? ' · <strong>Conclusão:</strong> ' + esc(fmtDate(c.conclusao)) : ''}</p>` : ''}
+      ${c.obs ? `<p class="small muted">${esc(c.obs)}</p>` : ''}
+      <div class="actions">
+        ${c.situacao !== 'Concluído' ? `<button class="btn small primary" type="button" data-act="concluirCurso" data-col="cursos" data-id="${esc(c.id)}">Marcar como concluído</button>` : ''}
+        ${c.situacao === 'A fazer' ? `<button class="btn small" type="button" data-act="comecarCurso" data-col="cursos" data-id="${esc(c.id)}">Comecei</button>` : ''}
+        ${c.situacao === 'Concluído' && c.certificadoStatus !== 'Arquivado' ? `<button class="btn small primary" type="button" data-act="anexarCert" data-id="${esc(c.id)}">Anexar certificado</button>` : ''}
+        ${c.certificadoLink ? `<a class="btn small" href="${esc(c.certificadoLink)}" target="_blank" rel="noopener">Ver certificado</a>` : ''}
+        ${c.link ? `<a class="btn small" href="${esc(c.link)}" target="_blank" rel="noopener">Abrir curso</a>` : ''}
+        ${c.situacao === 'Concluído' && !c.lattes ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="cursos" data-id="${esc(c.id)}">Dados para o Lattes</button>` : ''}
+        <button class="btn small ghost" type="button" data-act="editar" data-col="cursos" data-id="${esc(c.id)}">Editar</button>
+        <button class="btn small ghost danger" type="button" data-act="apagar" data-col="cursos" data-id="${esc(c.id)}">Excluir</button>
+      </div>
+    </div>
+  </details>`;
+}
+function vCursos() {
+  const pb = probatorio();
+  const ordem = (a, b) => ['Em andamento', 'A fazer', 'Concluído'].indexOf(a.situacao) - ['Em andamento', 'A fazer', 'Concluído'].indexOf(b.situacao) || (a.prazo || '9999').localeCompare(b.prazo || '9999');
+  const todos = live('cursos').sort(ordem);
+  const abertos = todos.filter(c => c.situacao !== 'Concluído');
+  const obrig = abertos.filter(c => c.obrigatorio), outros = abertos.filter(c => !c.obrigatorio);
+  const feitos = todos.filter(c => c.situacao === 'Concluído');
+  const hoje = isoDay(today());
+  const prox = pb.marcos.filter(m => m.data >= hoje).slice(0, 3);
+  const seg = pb.ciclos.map(c => `<span class="seg ${pb.atual && pb.atual.n === c.n ? 'atual' : today() > c.fim ? 'passou' : ''}" style="flex:${c.n === 3 ? 8 : 12}"><span>${c.n}º ciclo</span></span>`).join('') + `<span class="seg homol ${today() > pb.ciclos[2].fim ? 'atual' : ''}" style="flex:4"><span>Homol.</span></span>`;
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Cursos e probatório</h1><p>Os cursos que o estágio probatório exige e os que você faz por conta própria.</p></div>
+  <section class="panel prob">
+    <span class="eyebrow">Estágio probatório</span>
+    <h2>${pb.atual ? `Você está no ${pb.atual.n}º ciclo` : today() > pb.fim ? 'Período concluído' : 'Homologação'} · mês ${pb.mes} de 36</h2>
+    <div class="trilho-prob" aria-hidden="true">${seg}<span class="agulha" style="left:${pb.pct}%"></span></div>
+    <p class="small muted">Exercício desde ${esc(fmtDate(isoDay(pb.ini)))}. Estabilidade prevista para ${esc(fmtDate(isoDay(pb.fim)))}. Aprovação exige média de 80 pontos nos três ciclos e o certificado do PDI.</p>
+    ${prox.length ? `<ol class="marcos">${prox.map(m => `<li><span class="mdata">${esc(fmtDate(m.data))}</span><span>${esc(m.txt)}</span><span class="small muted">${esc(quando(m.data))}</span></li>`).join('')}</ol>` : ''}
+    <button type="button" class="btn small ghost" data-act="editarExercicio">Corrigir data de início do exercício</button>
+  </section>
+  <section class="bloco">
+    <h2 class="bloco-titulo">Exigidos no probatório</h2>
+    <div class="list">${obrig.map(cardCurso).join('') || '<p class="small muted">Nenhum curso obrigatório em aberto.</p>'}</div>
+  </section>
+  ${outros.length ? `<section class="bloco"><h2 class="bloco-titulo">Outros cursos</h2><div class="list">${outros.map(cardCurso).join('')}</div></section>` : ''}
+  ${feitos.length ? `<details class="arquivo"><summary>Concluídos (${feitos.length})</summary><div class="list">${feitos.map(cardCurso).join('')}</div></details>` : ''}
+  <button type="button" class="btn primary big" data-act="novo">Adicionar curso</button>`;
+}
+
+/* Materiais didáticos por disciplina */
+let discAtual = null, discTipo = '';
+const TIPOS_MATERIAL = ['Plano de ensino', 'Aula ou slides', 'Roteiro de atividade', 'Texto de apoio', 'Avaliação', 'Ficha ou formulário', 'Vídeo ou link', 'Outro'];
+function corDisc(d) { return [...(d.nome || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 6, 3); }
+function vMateriais() {
+  const ord = (a, b) => (a.nivel || '').localeCompare(b.nivel || '') || (a.nome || '').localeCompare(b.nome || '', 'pt-BR');
+  const ds = live('disciplinas').sort(ord);
+  const ativas = ds.filter(d => d.situacao !== 'Encerrada'), enc = ds.filter(d => d.situacao === 'Encerrada');
+  const mats = live('materiais');
+  const tile = d => { const n = mats.filter(m => m.disciplinaId === d.id).length; return `<a class="disc c${corDisc(d)}" href="#disciplina/${esc(d.id)}"><span class="disc-nivel">${esc(d.nivel || '')}</span><span class="disc-nome">${esc(d.nome)}</span><span class="disc-sub">${esc([d.semestre, d.curso].filter(Boolean).join(' · '))}</span><span class="disc-n">${n} ${n === 1 ? 'material' : 'materiais'}</span></a>`; };
+  const soltos = mats.filter(m => !ds.some(d => d.id === m.disciplinaId));
+  return `
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Materiais didáticos</h1><p>Uma página por disciplina. Toque numa para ver e guardar os materiais.</p></div>
+  <div class="discs">${ativas.map(tile).join('') || '<div class="empty">Nenhuma disciplina ainda.</div>'}</div>
+  <button type="button" class="btn big" data-act="novaDisciplina">Adicionar disciplina</button>
+  ${enc.length ? `<details class="arquivo"><summary>Disciplinas encerradas (${enc.length})</summary><div class="discs">${enc.map(tile).join('')}</div></details>` : ''}
+  ${soltos.length ? `<section class="bloco"><h2 class="bloco-titulo">Sem disciplina</h2><div class="list">${soltos.map(cardMaterial).join('')}</div></section>` : ''}`;
+}
+function cardMaterial(m) {
+  return `<details class="card material">
+    <summary><span class="title">${esc(m.titulo)}</span><span class="sub">${esc([m.semestre, m.autoria].filter(Boolean).join(' · '))}</span><span class="tags">${m.tipo ? `<span class="tag plain">${esc(m.tipo)}</span>` : ''}${m.link ? '' : '<span class="tag warn">Sem arquivo</span>'}</span></summary>
+    <div class="card-body">${m.obs ? `<p class="small muted">${esc(m.obs)}</p>` : ''}
+      <div class="actions">
+        ${m.link ? `<a class="btn small primary" href="${esc(m.link)}" target="_blank" rel="noopener">Abrir</a>` : `<button class="btn small primary" type="button" data-act="anexarMaterial" data-id="${esc(m.id)}">Enviar arquivo</button>`}
+        <button class="btn small ghost" type="button" data-act="editar" data-col="materiais" data-id="${esc(m.id)}">Editar</button>
+        <button class="btn small ghost danger" type="button" data-act="apagar" data-col="materiais" data-id="${esc(m.id)}">Excluir</button>
+      </div></div>
+  </details>`;
+}
+function vDisciplina() {
+  const d = live('disciplinas').find(x => x.id === discAtual);
+  if (!d) return `<div class="view-head"><a class="small" href="#materiais">‹ Materiais</a><h1 class="titulo-secao">Disciplina não encontrada</h1></div>`;
+  let ms = live('materiais').filter(m => m.disciplinaId === d.id).sort((a, b) => TIPOS_MATERIAL.indexOf(a.tipo) - TIPOS_MATERIAL.indexOf(b.tipo) || (b.semestre || '').localeCompare(a.semestre || '') || (a.titulo || '').localeCompare(b.titulo || '', 'pt-BR'));
+  const tipos = TIPOS_MATERIAL.filter(t => ms.some(m => m.tipo === t));
+  if (discTipo && !tipos.includes(discTipo)) discTipo = '';
+  const vis = discTipo ? ms.filter(m => m.tipo === discTipo) : ms;
+  return `
+  <div class="view-head"><a class="small" href="#materiais">‹ Materiais</a><h1 class="titulo-secao">${esc(d.nome)}</h1><p>${esc([d.nivel, d.curso, d.semestre ? 'Semestre ' + d.semestre : '', d.cargaHoraria ? d.cargaHoraria + ' h' : ''].filter(Boolean).join(' · '))}</p></div>
+  <div class="stack-h">
+    <button type="button" class="btn primary" data-act="enviarMaterial">Enviar arquivo</button>
+    <button type="button" class="btn" data-act="novo">Guardar um link</button>
+    ${d.pasta ? `<a class="btn ghost" href="${esc(d.pasta)}" target="_blank" rel="noopener">Pasta no Drive</a>` : ''}
+    <button type="button" class="btn ghost" data-act="editar" data-col="disciplinas" data-id="${esc(d.id)}">Editar disciplina</button>
+  </div>
+  ${tipos.length > 1 ? `<div class="chips scroll"><button type="button" class="chip-btn" data-act="tipoMat" data-t="" aria-pressed="${!discTipo}">Todos (${ms.length})</button>${tipos.map(t => `<button type="button" class="chip-btn" data-act="tipoMat" data-t="${esc(t)}" aria-pressed="${discTipo === t}">${esc(t)}</button>`).join('')}</div>` : ''}
+  <div class="list">${vis.map(cardMaterial).join('') || '<div class="empty">Nenhum material ainda. Use "Enviar arquivo" para mandar algo do aparelho direto para o Drive.</div>'}</div>
+  ${d.obs ? `<p class="small muted">${esc(d.obs)}</p>` : ''}`;
+}
+
+/* Envio de arquivos para cursos e materiais */
+async function ensureSubfolder(parentId, name) {
+  const k = parentId + '/' + name;
+  if (L.folders[k]) return L.folders[k];
+  const f = await findOne(`name='${qEsc(name)}' and '${parentId}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`);
+  L.folders[k] = f ? f.id : (await createFolder(name, parentId)).id;
+  await saveLocal();
+  return L.folders[k];
+}
+function nomeArquivo(base, file) {
+  const ext = (file.name.match(/\.[a-z0-9]+$/i) || [''])[0];
+  return String(base).slice(0, 90).replace(/[\\/:*?"<>|]/g, '-').trim() + ext;
+}
+async function enviarArquivoGenerico(ctx, file) {
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) { toast('Arquivo acima de 25 MB. Reduza e tente de novo.'); return; }
+  toast('Enviando arquivo...', 10000);
+  try {
+    if (ctx.col === 'cursos') {
+      const c = S.cursos.find(r => r.id === ctx.id); if (!c) return;
+      const folder = await ensureFolder(PASTA_CURSOS);
+      const r = await multipartUpload({ name: nomeArquivo(`Certificado ${c.nome}`, file), parents: [folder] }, file, file.type || 'application/octet-stream');
+      upsert('cursos', Object.assign({}, c, { certificadoStatus: 'Arquivado', certificadoId: r.id, certificadoLink: r.webViewLink || '' }));
+      await commit('Certificado salvo em "' + PASTA_CURSOS + '".');
+    } else {
+      const m = ctx.id ? S.materiais.find(r => r.id === ctx.id) : null;
+      const discId = m ? m.disciplinaId : ctx.disciplinaId;
+      const d = live('disciplinas').find(x => x.id === discId);
+      const raiz = await ensureFolder(PASTA_MATERIAIS);
+      const folder = d ? await ensureSubfolder(raiz, d.nome) : raiz;
+      const titulo = m ? m.titulo : file.name.replace(/\.[a-z0-9]+$/i, '');
+      const r = await multipartUpload({ name: nomeArquivo(titulo, file), parents: [folder] }, file, file.type || 'application/octet-stream');
+      const rec = m ? Object.assign({}, m) : { id: uid(), criado: now(), titulo, disciplinaId: discId || '', tipo: '', semestre: d && d.semestre || '' };
+      Object.assign(rec, { link: r.webViewLink || '', arquivoId: r.id });
+      upsert('materiais', rec);
+      await commit();
+      toast('Arquivo salvo no Drive' + (d ? ' em "' + d.nome + '"' : '') + '.', 7000, m ? null : { label: 'Dar nome e tipo', fn: () => openForm('materiais', rec.id) });
+    }
+    festa();
+  } catch (e) {
+    if (e.status === 404) { L.folders = {}; await saveLocal(); }
+    toast(e.status === 401 ? 'A sessão do Google expirou. Tente de novo.' : 'O envio falhou. Tente de novo. (' + String(e.message).slice(0, 60) + ')', 5000);
+  }
 }
 
 /* ---------- Cálculos ---------- */
@@ -545,6 +896,20 @@ function pendencias() {
     if (d !== null && d <= -90) add({ tipo: 'revista', ord: 4, nivel: 'info', col: 'producao', id: p.id, eixo: 'Pesquisa',
       titulo: p.titulo, sub: `Sem resposta da revista há ${-d} dias`, acoes: [['editar', 'Atualizar situação']] });
   }
+  for (const c of live('cursos')) {
+    const d = daysUntil(c.prazo);
+    if (c.situacao !== 'Concluído' && d !== null && d < 0) add({ tipo: 'cursoVenc', ord: 1, nivel: c.obrigatorio ? 'crit' : 'warn', col: 'cursos', id: c.id, eixo: 'Funcional',
+      titulo: c.nome, sub: `O prazo passou há ${-d} dia${-d === 1 ? '' : 's'}. Já concluiu?`, acoes: [['concluirCurso', 'Sim, concluí'], ['editar', 'Atualizar prazo ou horas']] });
+    else if (c.situacao !== 'Concluído' && c.obrigatorio && d !== null && d <= 90) add({ tipo: 'cursoPrazo', ord: 1, nivel: 'warn', col: 'cursos', id: c.id, eixo: 'Funcional',
+      titulo: 'Curso do probatório: ' + c.nome, sub: 'Prazo ' + quando(c.prazo), acoes: [['editar', 'Atualizar horas feitas'], ['concluirCurso', 'Já concluí']] });
+    if (c.situacao === 'Concluído' && (c.certificadoStatus || 'Pendente') === 'Pendente') add({ tipo: 'certificado', ord: 2, nivel: 'warn', col: 'cursos', id: c.id, eixo: 'Funcional',
+      titulo: c.nome, sub: 'Falta o certificado do curso', acoes: [['anexarCert', 'Anexar certificado'], ['certNaoAplica', 'Não terá certificado']] });
+  }
+  for (const c of live('compromissos')) {
+    const d = daysUntil(c.data);
+    if (c.tipo === 'Prazo' && !c.feito && d !== null && d <= 3) add({ tipo: 'compPrazo', ord: d < 0 ? 0 : 1, nivel: d < 0 ? 'crit' : 'warn', col: 'compromissos', id: c.id, eixo: '',
+      titulo: c.titulo, sub: d < 0 ? `Prazo venceu há ${-d} dia${-d === 1 ? '' : 's'}` : 'Prazo ' + quando(c.data), acoes: [['compFeito', 'Feito'], ['editar', 'Mudar data']] });
+  }
   for (const o of live('orientandos')) {
     if (o.situacao === 'Ativo' && !o.prazoMarco && !o.prazoDefesa) add({ tipo: 'semprazo', ord: 5, nivel: 'info', col: 'orientandos', id: o.id, eixo: 'Orientação',
       titulo: `${o.nome}: sem prazos cadastrados`, sub: 'Defina o próximo marco e a data.', acoes: [['editar', 'Completar dados']] });
@@ -572,7 +937,10 @@ function proximosDias(n) {
     else if (dentro(o.prazoDefesa)) itens.push({ data: o.prazoDefesa, txt: `${o.nome}: prazo de defesa`, eixo: 'Orientação', col: 'orientandos', id: o.id });
   }
   for (const m of live('metas')) if (m.situacao !== 'Concluída' && dentro(m.prazo)) itens.push({ data: m.prazo, txt: m.meta, eixo: m.eixo, col: 'metas', id: m.id });
-  return itens.sort((a, b) => a.data.localeCompare(b.data));
+  for (const c of live('compromissos')) if (!c.feito && dentro(c.data)) itens.push({ data: c.data, txt: (c.hora ? c.hora + ' ' : '') + c.titulo, cls: 'evc', col: 'compromissos', id: c.id });
+  for (const c of live('cursos')) if (c.situacao !== 'Concluído' && dentro(c.prazo)) itens.push({ data: c.prazo, txt: 'Prazo do curso: ' + c.nome, cls: 'evcur', col: 'cursos', id: c.id });
+  for (const m of probatorio().marcos) if (dentro(m.data)) itens.push({ data: m.data, txt: m.txt, cls: 'evprob', col: '', id: '' });
+  return itens.sort((a, b) => a.data.localeCompare(b.data) || (a.txt || '').localeCompare(b.txt || ''));
 }
 
 function periodoTxt(a) {
@@ -590,8 +958,8 @@ function rotuloDia(s) {
 }
 
 /* ---------- Renderização ---------- */
-const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config'];
-const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais' };
+const VIEWS = ['hoje', 'atividades', 'orientandos', 'foco', 'dossie', 'mais', 'projetos', 'producao', 'metas', 'config', 'agenda', 'cursos', 'materiais', 'disciplina'];
+const TAB_OF = { foco: 'hoje', dossie: 'mais', projetos: 'mais', producao: 'mais', metas: 'mais', config: 'mais', agenda: 'mais', cursos: 'mais', materiais: 'mais', disciplina: 'mais' };
 let filtro = { q: '', eixo: '', modo: 'todas' };
 let dossiePeriodo = null;
 let focoPulados = new Set();
@@ -599,11 +967,12 @@ let focoPulados = new Set();
 function currentView() {
   let h = location.hash.replace('#', '');
   if (h === 'inicio') h = 'hoje';
-  return VIEWS.includes(h) ? h : 'hoje';
+  if (h.startsWith('disciplina/')) { discAtual = decodeURIComponent(h.slice(11)); return 'disciplina'; }
+  return VIEWS.includes(h) && h !== 'disciplina' ? h : 'hoje';
 }
 function colDaView() {
   const v = currentView();
-  return ['orientandos', 'projetos', 'producao', 'metas'].includes(v) ? v : 'atividades';
+  return ({ orientandos: 'orientandos', projetos: 'projetos', producao: 'producao', metas: 'metas', cursos: 'cursos', agenda: 'compromissos', materiais: 'materiais', disciplina: 'materiais' })[v] || 'atividades';
 }
 function render() {
   if (!S) return;
@@ -616,7 +985,8 @@ function render() {
   document.body.dataset.sec = SEC_OF[v] || 'mais';
   const html = ({
     hoje: vHoje, atividades: vAtividades, orientandos: () => vLista('orientandos'), foco: vFoco, dossie: vDossie, mais: vMais,
-    projetos: () => vLista('projetos'), producao: () => vLista('producao'), metas: () => vLista('metas'), config: vConfig
+    projetos: () => vLista('projetos'), producao: () => vLista('producao'), metas: () => vLista('metas'), config: vConfig,
+    agenda: vAgenda, cursos: vCursos, materiais: vMateriais, disciplina: vDisciplina
   })[v]();
   const view = $('#view');
   view.innerHTML = html;
@@ -627,7 +997,7 @@ function render() {
   if (meta && cor) meta.setAttribute('content', cor);
   updateSyncUI();
 }
-const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos' };
+const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos', agenda: 'agen', cursos: 'dos', materiais: 'mat', disciplina: 'mat' };
 let ultimaView = null;
 
 // Pequena comemoração ao concluir algo (desligada para quem prefere menos movimento).
@@ -648,7 +1018,7 @@ function festa() {
 }
 
 function tagStatus(s) {
-  const map = { 'Pendente': 'warn', 'Arquivado': 'ok', 'Não se aplica': 'plain', 'Ativo': 'ok', 'Concluído': 'plain', 'Concluída': 'plain', 'Desligado': 'plain', 'Em andamento': 'ok', 'Proposta': 'warn', 'Suspenso': 'crit', 'Aberta': 'warn', 'Publicado': 'ok', 'Aceito': 'ok', 'Recusado': 'crit', 'Submetido': 'warn', 'Em avaliação': 'warn', 'Em correção': 'warn', 'Em elaboração': 'plain' };
+  const map = { 'Pendente': 'warn', 'Arquivado': 'ok', 'Não se aplica': 'plain', 'Ativo': 'ok', 'Concluído': 'plain', 'Concluída': 'plain', 'Desligado': 'plain', 'Em andamento': 'ok', 'Proposta': 'warn', 'Suspenso': 'crit', 'Aberta': 'warn', 'Publicado': 'ok', 'Aceito': 'ok', 'Recusado': 'crit', 'Submetido': 'warn', 'Em avaliação': 'warn', 'Em correção': 'warn', 'Em elaboração': 'plain', 'A fazer': 'warn', 'Planejada': 'plain', 'Encerrada': 'plain' };
   const txt = s === 'Pendente' ? 'Sem comprovante' : s === 'Arquivado' ? 'Comprovante ok' : s;
   return s ? `<span class="tag ${map[s] || 'plain'}">${esc(txt)}</span>` : '';
 }
@@ -719,8 +1089,10 @@ function vHoje() {
 
   <section class="bloco">
     <h2 class="bloco-titulo">Próximos 7 dias</h2>
-    ${semana.length ? `<ol class="dias">${semana.map(x => { const d = parseDate(x.data); return `<li><button type="button" data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"><span class="dnum">${d.getDate()}</span><span class="dsem">${esc(daysUntil(x.data) === 0 ? 'hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''))}</span><span class="dtxt"><span class="dot ${eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`; }).join('')}</ol>` : '<p class="small muted">Nada agendado.</p>'}
+    ${semana.length ? `<ol class="dias">${semana.map(x => { const d = parseDate(x.data); return `<li><button type="button" ${x.col ? `data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"` : 'data-act="irCursos"'}><span class="dnum">${d.getDate()}</span><span class="dsem">${esc(daysUntil(x.data) === 0 ? 'hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''))}</span><span class="dtxt"><span class="dot ${x.cls || eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`; }).join('')}</ol>` : '<p class="small muted">Nada agendado.</p>'}
+    <a class="seta" href="#agenda">Ver o mês inteiro na agenda →</a>
   </section>
+  ${(() => { const pb = probatorio(); const pdi = live('cursos').filter(c => c.obrigatorio && c.situacao !== 'Concluído'); return today() > pb.fim ? '' : `<a class="bloco prob-mini" href="#cursos"><span class="eyebrow">Estágio probatório</span><h2 class="bloco-titulo">${pb.atual ? pb.atual.n + 'º ciclo' : 'Homologação'} · mês ${pb.mes} de 36</h2><span class="prog" aria-hidden="true"><span style="width:${pb.pct}%"></span></span><p class="small muted">${pdi.length ? pdi.length + ' curso' + (pdi.length > 1 ? 's' : '') + ' exigido' + (pdi.length > 1 ? 's' : '') + ' em aberto.' : 'Cursos exigidos em dia.'}</p><span class="seta">Ver cursos e prazos →</span></a>`; })()}
 
   <a class="bloco anel-bloco" href="#dossie">
     ${anel(pct)}
@@ -879,12 +1251,18 @@ function vMais() {
     projetos: '<path d="M4 18 10 8l4 6 2-3 4 7z"/>',
     producao: '<path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/>',
     metas: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="8.5" cy="14.5" r="1"/>',
+    cursos: '<path d="M3 9.5 12 5l9 4.5-9 4.5z"/><path d="M7 11.5V16c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5M21 9.5V15"/>',
+    materiais: '<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>',
     config: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'
   };
   const tile = (h, l, n, cls) => `<a class="ladrilho ${cls}" href="#${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[h]}</svg><span class="l">${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</a>`;
   return `
   <div class="view-head"><h1 class="titulo-secao">Mais</h1></div>
   <nav class="ladrilhos" aria-label="Outras seções">
+    ${tile('agenda', 'Agenda do mês', eventosAgenda(isoDay(today()), isoDay(addDias(today(), 7))).filter(e => !e.feito).length || '', 'l-roxo grande')}
+    ${tile('cursos', 'Cursos e probatório', live('cursos').filter(c => c.situacao !== 'Concluído').length, 'l-laranja')}
+    ${tile('materiais', 'Materiais didáticos', live('disciplinas').filter(d => d.situacao !== 'Encerrada').length, 'l-lima')}
     ${tile('dossie', 'Dossiê de progressão', '', 'l-laranja grande')}
     ${tile('projetos', 'Projetos e vínculos', live('projetos').length, 'l-verde')}
     ${tile('producao', 'Produção', live('producao').length, 'l-vermelho')}
@@ -1019,6 +1397,12 @@ function vConfig() {
     </div>
     <span class="hint small muted">Confira a duração na resolução de progressão da UFRPE.</span>
     <div><button class="btn" type="button" data-act="salvarInt">Salvar interstício</button></div>
+  </section>
+  <section class="panel">
+    <h2>Estágio probatório</h2>
+    <div class="field"><label for="cExerc">Início do exercício no cargo</label><input id="cExerc" type="date" value="${esc((S.config && S.config.inicioExercicio) || '')}">
+      <span class="hint">Base para os três ciclos e os prazos que aparecem na agenda.</span></div>
+    <div><button class="btn" type="button" data-act="salvarExerc">Salvar data</button></div>
   </section>
   <section class="panel">
     <h2>Backup</h2>
@@ -1161,6 +1545,12 @@ function lattesInfo(col, r) {
     add('Autores', aut);
     add('Idioma', 'Português');
     dica = 'Se tiver DOI, cole primeiro no campo de DOI: o Lattes importa título, revista e autores.';
+  } else if (col === 'cursos') {
+    const ch = Number(r.cargaHoraria) || 0;
+    onde = 'Formação › Formação complementar › ' + (ch && ch >= 360 ? 'Aperfeiçoamento' : 'Curso de curta duração');
+    add('Nome do curso', r.nome); add('Instituição', r.plataforma); add('Carga horária', ch ? ch + ' horas' : '');
+    add('Ano de início', ano(r.inicio) || ano(r.conclusao)); add('Ano de conclusão', ano(r.conclusao));
+    dica = 'No Lattes, menu "Formação", item "Formação complementar". Cursos com menos de 360 h entram como "Curso de curta duração".';
   } else if (col === 'orientandos') {
     const concluida = r.situacao === 'Concluído';
     const nat = { 'Mestrado': 'Dissertação de mestrado', 'Doutorado': 'Tese de doutorado', 'Iniciação científica': 'Iniciação científica', 'Trabalho de conclusão de curso': 'Trabalho de conclusão de curso de graduação', 'Pós-doutorado': 'Supervisão de pós-doutorado', 'Coorientação': 'Dissertação de mestrado' }[r.nivel] || '';
@@ -1179,6 +1569,7 @@ function filaLattes() {
   for (const a of live('atividades').sort((x, y) => (y.data || '').localeCompare(x.data || ''))) if (!a.lattes && (daysUntil(a.data) ?? 0) <= 0) f.push(['atividades', a.id]);
   for (const p of live('producao')) if (!p.lattes && ['Publicado', 'Aceito'].includes(p.situacao)) f.push(['producao', p.id]);
   for (const o of live('orientandos')) if (!o.lattes && o.situacao === 'Concluído') f.push(['orientandos', o.id]);
+  for (const c of live('cursos')) if (!c.lattes && c.situacao === 'Concluído') f.push(['cursos', c.id]);
   return f;
 }
 
@@ -1227,12 +1618,13 @@ function fieldHTML(f, v) {
   const id = 'f_' + f.k;
   const req = f.req ? ' required' : '';
   let input;
+  const opts = typeof f.options === 'function' ? f.options() : (f.options || []);
   if (f.type === 'chips') {
-    return `<fieldset class="field chips-field" id="${id}"><legend>${esc(f.label)}${f.req ? ' *' : ''}</legend><div class="chips">${f.options.map((o, i) =>
+    return `<fieldset class="field chips-field" id="${id}"><legend>${esc(f.label)}${f.req ? ' *' : ''}</legend><div class="chips">${opts.map((o, i) =>
       `<label class="chip-radio"><input type="radio" name="${f.k}" value="${esc(o)}" ${String(v) === o ? 'checked' : ''}${req && i === 0 ? ' required' : ''}><span>${f.k === 'eixo' ? `<span class="dot ${eixoClass(o)}"></span>` : ''}${esc(o)}</span></label>`).join('')}</div></fieldset>`;
   }
   if (f.type === 'textarea') input = `<textarea id="${id}" name="${f.k}"${req} rows="${f.basic ? 3 : 2}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea>`;
-  else if (f.type === 'select') input = `<select id="${id}" name="${f.k}"${req}><option value="">Escolha</option>${f.options.map(o => `<option ${String(v) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.type === 'select') input = `<select id="${id}" name="${f.k}"${req}><option value="">Escolha</option>${opts.map(o => { const ov = typeof o === 'object' ? o.v : o, ol = typeof o === 'object' ? o.l : o; return `<option value="${esc(ov)}" ${String(v) === String(ov) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
   else if (f.type === 'checkbox') return `<div class="field check"><input type="checkbox" id="${id}" name="${f.k}" ${v ? 'checked' : ''}><label for="${id}">${esc(f.label)}</label></div>`;
   else input = `<input id="${id}" name="${f.k}" type="${f.type}"${req} value="${esc(v)}" placeholder="${esc(f.ph || '')}"${f.list ? ` list="${f.list}"` : ''}${f.type === 'number' ? ' inputmode="decimal" step="any"' : ''}>`;
   return `<div class="field"><label for="${id}">${esc(f.label)}${f.req ? ' *' : ''}</label>${input}${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ''}</div>`;
@@ -1248,12 +1640,19 @@ function camposHTML(fields, vals) {
   flush();
   return html;
 }
-function openForm(col, id) {
+function presetDaView() {
+  const v = currentView();
+  if (v === 'agenda') return { data: agendaSel || isoDay(today()) };
+  if (v === 'disciplina') { const d = live('disciplinas').find(x => x.id === discAtual); return { disciplinaId: discAtual, semestre: d && d.semestre || '' }; }
+  if (v === 'cursos') return { obrigatorio: false };
+  return {};
+}
+function openForm(col, id, preset) {
   const sch = SCHEMAS[col];
   const rec = id ? S[col].find(r => r.id === id) : null;
   editCtx = { col, id: rec ? rec.id : null };
   armedDelete = false;
-  const vals = Object.assign({}, rec || {});
+  const vals = Object.assign({}, preset || {}, rec || {});
   if (!rec && col === 'atividades') vals.data = isoDay(new Date());
   const basicos = sch.fields.filter(f => f.basic), extras = sch.fields.filter(f => !f.basic);
   let html = camposHTML(basicos, vals);
@@ -1297,6 +1696,8 @@ async function submitForm() {
     base[f.k] = v;
   }
   if (!ok) { toast('Falta preencher os campos marcados com *.'); return; }
+  if (col === 'compromissos' && base.dataFim && base.dataFim < base.data) { toast('O dia final está antes do dia de início.'); return; }
+  if (col === 'cursos' && base.situacao === 'Concluído' && !base.conclusao) base.conclusao = isoDay(today());
   if (col === 'atividades' && base.dataFim && base.data && base.dataFim < base.data) { toast('A data de término está antes da data de início.'); return; }
   if (col === 'atividades' && !id && !base.comprovanteStatus) base.comprovanteStatus = 'Pendente';
   upsert(col, base);
@@ -1338,7 +1739,7 @@ document.addEventListener('click', async (ev) => {
   if (!t) return;
   if (t.closest('summary') && t.tagName !== 'BUTTON') return;
   const act = t.dataset.act;
-  if (act === 'novo') { ev.preventDefault(); openForm(colDaView()); }
+  if (act === 'novo') { ev.preventDefault(); openForm(colDaView(), null, presetDaView()); }
   else if (act === 'editar') openForm(t.dataset.col, t.dataset.id);
   else if (act === 'fechar') closeForm();
   else if (act === 'excluir') deleteCurrent();
@@ -1370,6 +1771,30 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'dossieFiltro') { dossieSoPendentes = t.dataset.v === '1'; render(); }
   else if (act === 'foto') { const i = $('#fileFoto'); i.value = ''; i.click(); }
   else if (act === 'apagar') { ev.preventDefault(); apagar(t.dataset.col, t.dataset.id); }
+  else if (act === 'diaAgenda') { agendaSel = t.dataset.d; render(); }
+  else if (act === 'mesAgenda') {
+    const n = Number(t.dataset.n);
+    if (n === 0) { const h = today(); agendaMes = new Date(h.getFullYear(), h.getMonth(), 1); agendaSel = isoDay(h); }
+    else { agendaMes = new Date(agendaMes.getFullYear(), agendaMes.getMonth() + n, 1); agendaSel = isoDay(agendaMes); }
+    render();
+  }
+  else if (act === 'compFeito') mudar('compromissos', t.dataset.id, { feito: true }, 'Resolvido.');
+  else if (act === 'concluirCurso') { const c = S.cursos.find(x => x.id === t.dataset.id); if (c) mudar('cursos', c.id, { situacao: 'Concluído', conclusao: c.conclusao || isoDay(today()), horasFeitas: c.cargaHoraria || c.horasFeitas || '' }, 'Curso concluído. Anexe o certificado quando chegar.'); }
+  else if (act === 'comecarCurso') { const c = S.cursos.find(x => x.id === t.dataset.id); if (c) mudar('cursos', c.id, { situacao: 'Em andamento', inicio: c.inicio || isoDay(today()) }, 'Bom começo.'); }
+  else if (act === 'certNaoAplica') mudar('cursos', t.dataset.id, { certificadoStatus: 'Não se aplica' }, 'Ok, sem certificado.');
+  else if (act === 'anexarCert') startArquivo({ col: 'cursos', id: t.dataset.id });
+  else if (act === 'anexarMaterial') startArquivo({ col: 'materiais', id: t.dataset.id });
+  else if (act === 'enviarMaterial') startArquivo({ col: 'materiais', id: null, disciplinaId: discAtual });
+  else if (act === 'novaDisciplina') openForm('disciplinas', null, { situacao: 'Em andamento' });
+  else if (act === 'tipoMat') { discTipo = t.dataset.t; render(); }
+  else if (act === 'irCursos') location.hash = 'cursos';
+  else if (act === 'editarExercicio') { location.hash = 'config'; setTimeout(() => { const e = $('#cExerc'); if (e) e.focus(); }, 80); }
+  else if (act === 'salvarExerc') {
+    const v = $('#cExerc').value;
+    if (!v) { toast('Informe a data de início do exercício.'); return; }
+    S.config = Object.assign({}, S.config, { inicioExercicio: v, upd: now() });
+    await commit('Data do estágio probatório salva.');
+  }
   else if (act === 'lattesExcluir' && lattesCtx) {
     const [col, id] = lattesCtx.fila[lattesCtx.i];
     await apagar(col, id);
@@ -1415,7 +1840,10 @@ document.addEventListener('change', (ev) => {
   else if (id === 'dIni' || id === 'dFim') {
     const p = periodoDossie(); p[id === 'dIni' ? 'ini' : 'fim'] = ev.target.value; render();
   }
-  else if (id === 'fileComprovante') uploadComprovante(ev.target.files[0]);
+  else if (id === 'fileComprovante') {
+    if (arquivoCtx) { const c = arquivoCtx; arquivoCtx = null; enviarArquivoGenerico(c, ev.target.files[0]); }
+    else uploadComprovante(ev.target.files[0]);
+  }
   else if (id === 'fileFoto') salvarFoto(ev.target.files[0]);
   else if (id === 'fileBackup') {
     const f = ev.target.files[0]; if (!f) return;

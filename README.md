@@ -37,7 +37,7 @@ Faça no computador, com a mesma conta Google que você usa no Drive.
    - Tipo de aplicativo: **Aplicativo da Web**.
    - Em **Origens JavaScript autorizadas**, adicione: `https://SEU-USUARIO.github.io` (sem barra no final e sem `/gestor-docente`).
    - Clique em **Criar** e copie o **ID do cliente** (termina em `.apps.googleusercontent.com`).
-5. Abra o app, vá em **Mais**, depois **Configurações**. Cole o ID, toque em **Salvar ID** e depois em **Entrar com Google e sincronizar**.
+5. O ID do cliente deste app já está no código (`DEFAULT_CLIENT_ID` em `app.js`). Abra o app e toque no botão do topo, **Conectar Drive**. Para usar outro ID, cole-o em **Mais**, depois **Configurações**.
 6. O Google vai mostrar o aviso "O Google não verificou este app". É o esperado para um app pessoal em modo de teste. Toque em **Continuar** e autorize.
 
 ## Parte 3. Instalar no celular

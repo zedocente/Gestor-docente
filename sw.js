@@ -1,6 +1,6 @@
 /* Service worker do Gestor Docente: guarda os arquivos do app para abrir sem internet.
    Ao publicar uma versão nova, aumente o número em CACHE. */
-const CACHE = 'gestor-docente-v3';
+const CACHE = 'gestor-docente-v4';
 const ASSETS = [
   './',
   './index.html',

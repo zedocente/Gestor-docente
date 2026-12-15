@@ -3,8 +3,10 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// ID público do cliente OAuth do Gestor Docente (não é senha; pode ficar no código).
+const DEFAULT_CLIENT_ID = '932620403584-rggbjqp2oqnmomuf668gkgofhc09bimu.apps.googleusercontent.com';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const ROOT_NAME = 'Gestor Docente';
@@ -186,6 +188,7 @@ async function load() {
   S = await store.get('state');
   const loc = await store.get('local');
   if (loc) L = Object.assign(L, loc);
+  if (!L.clientId) L.clientId = DEFAULT_CLIENT_ID;
   if (!S || !S.schema) { S = seed(); await store.set('state', S); }
   for (const c of COLS) if (!Array.isArray(S[c])) S[c] = [];
   if (!S.config) S.config = { inicioIntersticio: '2025-08-01', duracaoMeses: 24, upd: now() };

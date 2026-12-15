@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '3.0.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -466,6 +466,7 @@ async function uploadComprovante(file) {
     const novo = Object.assign({}, rec, { comprovanteStatus: 'Arquivado', comprovanteId: r.id, comprovanteLink: r.webViewLink || '', comprovanteNome: r.name || nome });
     upsert('atividades', novo);
     await commit('Comprovante salvo em "' + (PASTAS[rec.eixo] || 'Outros') + '".');
+    festa();
   } catch (e) {
     if (e.status === 404) { L.folders = {}; await saveLocal(); }
     toast(e.status === 401 ? 'A sessão do Google expirou. Toque em anexar de novo.' : 'O envio falhou. Tente de novo. (' + e.message.slice(0, 60) + ')', 5000);
@@ -612,12 +613,37 @@ function render() {
   const novo = $('#tabNovo');
   if (novo) novo.setAttribute('aria-label', SCHEMAS[colDaView()].novo);
   document.body.dataset.view = v;
+  document.body.dataset.sec = SEC_OF[v] || 'mais';
   const html = ({
     hoje: vHoje, atividades: vAtividades, orientandos: () => vLista('orientandos'), foco: vFoco, dossie: vDossie, mais: vMais,
     projetos: () => vLista('projetos'), producao: () => vLista('producao'), metas: () => vLista('metas'), config: vConfig
   })[v]();
-  $('#view').innerHTML = html;
+  const view = $('#view');
+  view.innerHTML = html;
+  if (v !== ultimaView) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); ultimaView = v; }
+  const cor = getComputedStyle(document.body).getPropertyValue('--paper').trim();
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && cor) meta.setAttribute('content', cor);
   updateSyncUI();
+}
+const SEC_OF = { hoje: 'hoje', foco: 'foco', atividades: 'ativ', orientandos: 'ori', dossie: 'dos' };
+let ultimaView = null;
+
+// Pequena comemoração ao concluir algo (desligada para quem prefere menos movimento).
+function festa() {
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (_) {}
+  const b = document.createElement('div'); b.className = 'festa'; b.setAttribute('aria-hidden', 'true');
+  const cores = ['#EE3B2B', '#FFC21A', '#1FA347', '#D6338A', '#FF7A00', '#7C5CFF'];
+  for (let i = 0; i < 18; i++) {
+    const e = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 90;
+    e.style.setProperty('--x', (Math.cos(a) * d).toFixed(0) + 'px');
+    e.style.setProperty('--y', (Math.sin(a) * d - 50).toFixed(0) + 'px');
+    e.style.setProperty('--r', (Math.random() * 540).toFixed(0) + 'deg');
+    e.style.background = cores[i % cores.length];
+    b.appendChild(e);
+  }
+  document.body.appendChild(b);
+  setTimeout(() => b.remove(), 1000);
 }
 
 function tagStatus(s) {
@@ -632,11 +658,12 @@ function botoesAcoes(p, grande) {
 
 function cabecalhoHoje(sub) {
   const foto = S.config && S.config.foto;
+  const data = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   return `<div class="hello">
     <button type="button" class="avatar" data-act="foto" aria-label="${foto ? 'Trocar foto' : 'Adicionar sua foto'}">
       ${foto ? `<img src="${esc(foto)}" alt="">` : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.6"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></svg><span class="add">+</span>'}
     </button>
-    <div class="view-head"><h1>${saudacao()}</h1><p>${esc(sub)}</p></div>
+    <div class="hello-txt"><p class="data-hoje">${esc(data)}</p><h1 class="titulo-secao">${saudacao()}</h1><p class="sub-titulo">${esc(sub)}</p></div>
   </div>`;
 }
 async function salvarFoto(file) {
@@ -654,15 +681,20 @@ async function salvarFoto(file) {
 }
 function saudacao() { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; }
 
+function anel(pct) {
+  const r = 34, c = 2 * Math.PI * r;
+  return `<svg class="anel" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" class="trilho"/><circle cx="42" cy="42" r="${r}" class="valor" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 42 42)"/><text x="42" y="48" text-anchor="middle">${pct}%</text></svg>`;
+}
 function vHoje() {
   const vazio = !COLS.some(c => live(c).length);
   if (vazio) {
     return `${cabecalhoHoje('Ainda não há dados neste aparelho.')}
-    <section class="panel next">
-      <h2>Comece conectando o Google Drive</h2>
+    <section class="ticket">
+      <span class="carimbo">Primeiro passo</span>
+      <h2 class="next-title">Conecte o Google Drive</h2>
       <p class="small">É lá que ficam seus dados e as atualizações que o Claude prepara.</p>
-      <button class="btn primary big" type="button" data-act="sync">Conectar Google Drive</button>
-      <button class="btn ghost" type="button" data-act="importar">Tenho um arquivo de backup</button>
+      <div class="stack"><button class="btn primary big" type="button" data-act="sync">Conectar Google Drive</button>
+      <button class="btn ghost big" type="button" data-act="importar">Tenho um arquivo de backup</button></div>
     </section>`;
   }
   const pend = pendencias();
@@ -675,25 +707,26 @@ function vHoje() {
   return `
   ${cabecalhoHoje(pend.length ? 'Um passo de cada vez.' : 'Nada pendente agora.')}
 
-  ${p ? `<section class="panel next ${p.nivel}">
-    <span class="eyebrow">Próximo passo</span>
+  ${p ? `<section class="ticket ${p.nivel}">
+    <span class="carimbo">Próximo passo</span>
     ${chipEixo(p.eixo)}
     <h2 class="next-title">${esc(p.titulo)}</h2>
     <p class="small muted">${esc(p.sub)}</p>
     <div class="stack">${botoesAcoes(p, true)}</div>
-    ${pend.length > 1 ? `<a class="btn ghost big" href="#foco">Modo foco: ver a próxima</a><span class="small muted fila">${pend.length - 1 <= 5 ? `Depois desta: mais ${pend.length - 1}.` : 'Há mais na fila. Sem pressa.'}</span>` : ''}
-  </section>` : `<section class="panel next ok"><h2 class="next-title">Tudo em dia.</h2><p class="small muted">Quando fizer algo novo, toque no + para registrar.</p></section>`}
+    ${pend.length > 1 ? `<a class="btn ghost big" href="#foco">Entrar no modo foco</a><span class="small muted fila">${pend.length - 1 <= 5 ? `Depois desta: mais ${pend.length - 1}.` : 'Há mais na fila. Sem pressa.'}</span>` : ''}
+  </section>` : `<section class="ticket ok"><span class="carimbo">Tudo em dia</span><h2 class="next-title">Nada pendente.</h2><p class="small muted">Quando fizer algo novo, toque na sombrinha para registrar.</p></section>`}
 
-  <section class="panel">
-    <div class="panel-head"><h2>Próximos 7 dias</h2></div>
-    ${semana.length ? `<ul class="agenda">${semana.map(x => `<li><button type="button" data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"><span class="dia">${esc(rotuloDia(x.data))}</span><span class="txt"><span class="dot ${eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`).join('')}</ul>` : '<p class="small muted">Nada agendado.</p>'}
+  <section class="bloco">
+    <h2 class="bloco-titulo">Próximos 7 dias</h2>
+    ${semana.length ? `<ol class="dias">${semana.map(x => { const d = parseDate(x.data); return `<li><button type="button" data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"><span class="dnum">${d.getDate()}</span><span class="dsem">${esc(daysUntil(x.data) === 0 ? 'hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''))}</span><span class="dtxt"><span class="dot ${eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`; }).join('')}</ol>` : '<p class="small muted">Nada agendado.</p>'}
   </section>
 
-  <a class="panel link-panel" href="#dossie">
-    <div class="panel-head"><h2>Dossiê de progressão</h2><span class="muted small">Abrir ›</span></div>
-    <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+  <a class="bloco anel-bloco" href="#dossie">
+    ${anel(pct)}
+    <div><h2 class="bloco-titulo">Dossiê</h2>
     <p class="small">${ok} de ${noInt.length} atividades do interstício com comprovante.</p>
-    <p class="small muted">Interstício: ${esc(fmtMonth(it.ini))} a ${esc(fmtMonth(it.fim))}, ${it.pct}% decorrido.</p>
+    <p class="small muted">Interstício ${esc(fmtMonth(it.ini))} a ${esc(fmtMonth(it.fim))}: ${it.pct}% decorrido.</p>
+    <span class="seta">Abrir dossiê →</span></div>
   </a>`;
 }
 
@@ -761,7 +794,7 @@ function vAtividades() {
     grupos[grupos.length - 1][1].push(a);
   }
   return `
-  <div class="view-head"><h1>Atividades</h1><p>Toque numa atividade para ver detalhes e ações.</p></div>
+  <div class="view-head"><h1 class="titulo-secao">Atividades</h1><p>Toque numa atividade para ver detalhes e ações.</p></div>
   <input type="search" id="fBusca" class="search" placeholder="Buscar" value="${esc(filtro.q)}" aria-label="Buscar atividades">
   <div class="chips">${modos.map(([k, l]) => `<button type="button" class="chip-btn" data-act="modo" data-modo="${k}" aria-pressed="${filtro.modo === k}">${l}</button>`).join('')}</div>
   ${filtro.modo === 'lattes' && filaLattes().length ? `<button type="button" class="btn primary big" data-act="lattesFila">Lançar no Lattes, uma por uma</button>` : ''}
@@ -769,7 +802,7 @@ function vAtividades() {
     <button type="button" class="chip-btn" data-act="eixoFiltro" data-eixo="" aria-pressed="${!filtro.eixo}">Todos os eixos</button>
     ${EIXOS.map(e => `<button type="button" class="chip-btn" data-act="eixoFiltro" data-eixo="${esc(e)}" aria-pressed="${filtro.eixo === e}"><span class="dot ${eixoClass(e)}"></span>${esc(e)}</button>`).join('')}
   </div>
-  ${grupos.map(([k, its]) => `<h3 class="mes">${esc(k)}</h3><div class="list">${its.map(cardAtividade).join('')}</div>`).join('') || '<div class="empty">Nenhuma atividade encontrada.</div>'}`;
+  ${grupos.length ? `<div class="timeline">${grupos.map(([k, its]) => `<h3 class="mes"><span>${esc(k)}</span></h3><div class="list">${its.map(cardAtividade).join('')}</div>`).join('')}</div>` : '<div class="empty">Nenhuma atividade encontrada.</div>'}`;
 }
 
 const CARDS = {
@@ -825,30 +858,39 @@ function vLista(col) {
   const outros = col === 'orientandos' ? recs.filter(r => r.situacao !== 'Ativo') : [];
   const card = r => {
     const c = CARDS[col](r);
-    return `<details class="card">
-      <summary><span class="title">${esc(c.title)}</span>${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ''}<span class="tags">${c.tags.join('')}</span></summary>
+    const ini = col === 'orientandos' ? (r.nome || '?').split(/\s+/).filter(w => w.length > 2 || /^[A-ZÁÉÍÓÚ]/.test(w)).map(w => w[0]).filter((_, k, a) => k === 0 || k === a.length - 1).join('').toUpperCase() : '';
+    const hue = [...(r.nome || '')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+    return `<details class="card ${col === 'orientandos' ? 'pessoa' : ''}">
+      <summary>${ini ? `<span class="ini" style="--h:${hue}">${esc(ini)}</span>` : ''}<span class="title">${esc(c.title)}</span>${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ''}<span class="tags">${c.tags.join('')}</span></summary>
       <div class="card-body">${c.body.join('')}${r.obs ? `<p class="small muted">${esc(r.obs)}</p>` : ''}
         <div class="actions">${(col === 'producao' && !r.lattes && ['Publicado', 'Aceito'].includes(r.situacao)) || (col === 'orientandos' && !r.lattes && r.situacao === 'Concluído') ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="${col}" data-id="${esc(r.id)}">Dados para o Lattes</button>` : ''}<button class="btn small ghost" type="button" data-act="editar" data-col="${col}" data-id="${esc(r.id)}">Editar</button><button class="btn small ghost danger" type="button" data-act="apagar" data-col="${col}" data-id="${esc(r.id)}">Excluir</button></div></div>
     </details>`;
   };
   return `
-  <div class="view-head">${back}<h1>${esc(SCHEMAS[col].titulo)}</h1><p>${esc(INTRO[col])}</p></div>
-  <div class="list">${ativos.map(card).join('') || '<div class="empty">Nada cadastrado. Toque no + para adicionar.</div>'}</div>
+  <div class="view-head">${back}<h1 class="titulo-secao">${esc(SCHEMAS[col].titulo)}</h1><p>${esc(INTRO[col])}</p></div>
+  <div class="list ${col === 'orientandos' ? 'pessoas' : ''}">${ativos.map(card).join('') || '<div class="empty">Nada cadastrado. Toque na sombrinha para adicionar.</div>'}</div>
   ${outros.length ? `<details class="arquivo"><summary>Concluídos e desligados (${outros.length})</summary><div class="list">${outros.map(card).join('')}</div></details>` : ''}`;
 }
 
 function vMais() {
-  const item = (h, l, n) => `<a href="#${h}"><span>${l}</span><span class="count">${n ?? ''} ›</span></a>`;
+  const ic = {
+    dossie: '<path d="M4 6h6l2 2h8v11H4z"/>',
+    projetos: '<path d="M4 18 10 8l4 6 2-3 4 7z"/>',
+    producao: '<path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/>',
+    metas: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+    config: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'
+  };
+  const tile = (h, l, n, cls) => `<a class="ladrilho ${cls}" href="#${h}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[h]}</svg><span class="l">${l}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</a>`;
   return `
-  <div class="view-head"><h1>Mais</h1></div>
-  <nav class="menu">
-    ${item('dossie', 'Dossiê de progressão', '')}
-    ${item('projetos', 'Projetos e vínculos', live('projetos').length)}
-    ${item('producao', 'Produção bibliográfica', live('producao').length)}
-    ${item('metas', 'Metas', live('metas').length)}
-    ${item('config', 'Configurações e Google Drive', '')}
+  <div class="view-head"><h1 class="titulo-secao">Mais</h1></div>
+  <nav class="ladrilhos" aria-label="Outras seções">
+    ${tile('dossie', 'Dossiê de progressão', '', 'l-laranja grande')}
+    ${tile('projetos', 'Projetos e vínculos', live('projetos').length, 'l-verde')}
+    ${tile('producao', 'Produção', live('producao').length, 'l-vermelho')}
+    ${tile('metas', 'Metas', live('metas').filter(m => m.situacao !== 'Concluída').length, 'l-amarelo')}
+    ${tile('config', 'Ajustes e Google Drive', '', 'l-tinta')}
   </nav>
-  <p class="small muted">Gestor Docente ${APP_VERSION}. Os dados ficam neste aparelho e, com o Drive conectado, na pasta "${ROOT_NAME}" do seu Google Drive.</p>`;
+  <p class="small muted">Gestor Docente ${APP_VERSION}. Seus dados ficam neste aparelho e, com o Drive conectado, na pasta "${ROOT_NAME}" do seu Google Drive.</p>`;
 }
 
 function periodoDossie() {
@@ -871,7 +913,7 @@ function vDossie() {
   if (!semComp) dossieSoPendentes = false;
   const grupos = dossieSoPendentes ? todos.map(([e, its]) => [e, its.filter(pendente)]).filter(g => g[1].length) : todos;
   return `
-  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1>Dossiê de progressão</h1><p>Atividades do período, por eixo, com os comprovantes. Confira os critérios na resolução de progressão da UFRPE.</p></div>
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Dossiê</h1><p class="sub-titulo">de progressão</p><p>Atividades do período, por eixo, com os comprovantes. Confira os critérios na resolução de progressão da UFRPE.</p></div>
   <section class="panel">
     <div class="grid2">
       <div class="field"><label for="dIni">De</label><input type="date" id="dIni" value="${esc(p.ini)}"></div>
@@ -956,7 +998,7 @@ async function gerarDoc() {
 function vConfig() {
   const origem = location.origin;
   return `
-  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1>Configurações</h1></div>
+  <div class="view-head"><a class="small" href="#mais">‹ Mais</a><h1 class="titulo-secao">Ajustes</h1></div>
   <section class="panel">
     <h2>Google Drive</h2>
     <div class="field"><label for="cClient">ID do cliente OAuth</label>
@@ -1285,6 +1327,7 @@ async function mudar(col, id, patch, msg) {
   const antes = Object.assign({}, r);
   upsert(col, Object.assign({}, r, patch));
   await commit();
+  festa();
   toast(msg, 6000, { label: 'Desfazer', fn: async () => { upsert(col, antes); await commit('Desfeito.'); } });
 }
 
@@ -1319,6 +1362,7 @@ document.addEventListener('click', async (ev) => {
     await commit();
     if (lattesCtx.modo === 'um') { $('#lattesDlg').close(); lattesCtx = null; toast('Marcado como lançado no Lattes.', 6000, { label: 'Desfazer', fn: async () => { upsert(col, r); await commit('Desfeito.'); } }); }
     else { lattesCtx.i++; renderLattes(); }
+    festa();
   }
   else if (act === 'lattesPular' && lattesCtx) { lattesCtx.i++; renderLattes(); }
   else if (act === 'lattesFechar') { $('#lattesDlg').close(); lattesCtx = null; }

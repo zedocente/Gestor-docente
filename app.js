@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.2.1';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -1034,7 +1034,7 @@ function cabecalhoHoje(sub) {
     <button type="button" class="avatar" data-act="foto" aria-label="${foto ? 'Trocar foto' : 'Adicionar sua foto'}">
       ${foto ? `<img src="${esc(foto)}" alt="">` : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.6"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></svg><span class="add">+</span>'}
     </button>
-    <div class="hello-txt"><p class="data-hoje">${esc(data)}</p><h1 class="titulo-secao">${saudacao()}</h1><p class="sub-titulo">${esc(sub)}</p></div>
+    <div class="hello-txt"><p class="data-hoje">${esc(data)}</p><h1 class="titulo-secao">${saudacao()}${S.config && S.config.nome ? ', ' + esc(S.config.nome) : ''}</h1>${sub ? `<p class="sub-titulo">${esc(sub)}</p>` : ''}</div>
   </div>`;
 }
 async function salvarFoto(file) {
@@ -1076,7 +1076,7 @@ function vHoje() {
   const ok = noInt.filter(a => a.comprovanteStatus === 'Arquivado').length;
   const pct = noInt.length ? Math.round(ok / noInt.length * 100) : 0;
   return `
-  ${cabecalhoHoje(pend.length ? 'Um passo de cada vez.' : 'Nada pendente agora.')}
+  ${cabecalhoHoje(pend.length ? '' : 'Nada pendente agora.')}
 
   ${p ? `<section class="ticket ${p.nivel}">
     <span class="carimbo">Próximo passo</span>
@@ -1397,6 +1397,11 @@ function vConfig() {
     </div>
     <span class="hint small muted">Confira a duração na resolução de progressão da UFRPE.</span>
     <div><button class="btn" type="button" data-act="salvarInt">Salvar interstício</button></div>
+  </section>
+  <section class="panel">
+    <h2>Seu nome</h2>
+    <div class="field"><label for="cNome">Como o app chama você na saudação</label><input id="cNome" type="text" value="${esc((S.config && S.config.nome) || '')}"></div>
+    <div><button class="btn" type="button" data-act="salvarNome">Salvar nome</button></div>
   </section>
   <section class="panel">
     <h2>Estágio probatório</h2>
@@ -1789,6 +1794,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'tipoMat') { discTipo = t.dataset.t; render(); }
   else if (act === 'irCursos') location.hash = 'cursos';
   else if (act === 'editarExercicio') { location.hash = 'config'; setTimeout(() => { const e = $('#cExerc'); if (e) e.focus(); }, 80); }
+  else if (act === 'salvarNome') { S.config = Object.assign({}, S.config, { nome: $('#cNome').value.trim(), upd: now() }); await commit('Nome salvo.'); }
   else if (act === 'salvarExerc') {
     const v = $('#cExerc').value;
     if (!v) { toast('Informe a data de início do exercício.'); return; }

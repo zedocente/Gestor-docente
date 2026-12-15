@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -531,7 +531,7 @@ function pendencias() {
   for (const a of at) {
     if (a.comprovanteStatus === 'Pendente' && (daysUntil(a.data) ?? 0) <= 0) add({ tipo: 'comprovante', ord: 2, nivel: 'warn', col: 'atividades', id: a.id, eixo: a.eixo,
       titulo: a.descricao, sub: 'Falta o comprovante · ' + periodoTxt(a),
-      acoes: [['anexar', 'Anexar comprovante'], ['naoAplica', 'Não precisa de comprovante']] });
+      acoes: [['anexar', 'Anexar comprovante'], ['naoAplica', 'Não precisa de comprovante'], ['apagar', 'Não aconteceu: excluir']] });
   }
   // Lattes vira uma tarefa só (uma sentada para lançar tudo), não dezenas de itens.
   const foraLattes = filaLattes().length;
@@ -627,7 +627,7 @@ function tagStatus(s) {
 }
 function botoesAcoes(p, grande) {
   return p.acoes.map(([act, label], i) =>
-    `<button type="button" class="btn ${i === 0 ? 'primary' : 'ghost'} ${grande ? 'big' : ''}" data-act="${act}" data-col="${p.col}" data-id="${esc(p.id)}">${esc(label)}</button>`).join('');
+    `<button type="button" class="btn ${i === 0 ? 'primary' : 'ghost'} ${act === 'apagar' ? 'danger' : ''} ${grande ? 'big' : ''}" data-act="${act}" data-col="${p.col}" data-id="${esc(p.id)}">${esc(label)}</button>`).join('');
 }
 
 function cabecalhoHoje(sub) {
@@ -739,6 +739,7 @@ function cardAtividade(a) {
         ${a.comprovanteStatus === 'Pendente' && !futuro ? `<button class="btn small primary" type="button" data-act="anexar" data-id="${esc(a.id)}">Anexar comprovante</button>` : ''}
         ${!a.lattes && !futuro ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="atividades" data-id="${esc(a.id)}">Dados para o Lattes</button>` : ''}
         <button class="btn small ghost" type="button" data-act="editar" data-col="atividades" data-id="${esc(a.id)}">Editar</button>
+        <button class="btn small ghost danger" type="button" data-act="apagar" data-col="atividades" data-id="${esc(a.id)}">Excluir</button>
       </div>
     </div>
   </details>`;
@@ -827,7 +828,7 @@ function vLista(col) {
     return `<details class="card">
       <summary><span class="title">${esc(c.title)}</span>${c.sub ? `<span class="sub">${esc(c.sub)}</span>` : ''}<span class="tags">${c.tags.join('')}</span></summary>
       <div class="card-body">${c.body.join('')}${r.obs ? `<p class="small muted">${esc(r.obs)}</p>` : ''}
-        <div class="actions">${(col === 'producao' && !r.lattes && ['Publicado', 'Aceito'].includes(r.situacao)) || (col === 'orientandos' && !r.lattes && r.situacao === 'Concluído') ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="${col}" data-id="${esc(r.id)}">Dados para o Lattes</button>` : ''}<button class="btn small ghost" type="button" data-act="editar" data-col="${col}" data-id="${esc(r.id)}">Editar</button></div></div>
+        <div class="actions">${(col === 'producao' && !r.lattes && ['Publicado', 'Aceito'].includes(r.situacao)) || (col === 'orientandos' && !r.lattes && r.situacao === 'Concluído') ? `<button class="btn small" type="button" data-act="lattesAbrir" data-col="${col}" data-id="${esc(r.id)}">Dados para o Lattes</button>` : ''}<button class="btn small ghost" type="button" data-act="editar" data-col="${col}" data-id="${esc(r.id)}">Editar</button><button class="btn small ghost danger" type="button" data-act="apagar" data-col="${col}" data-id="${esc(r.id)}">Excluir</button></div></div>
     </details>`;
   };
   return `
@@ -887,10 +888,10 @@ function vDossie() {
   ${grupos.map(([e, its]) => `<section class="panel dossie-group"><h3><span>${esc(e)}</span><span class="muted small">${its.length}</span></h3>
     ${its.map(a => `<div class="dossie-item"><span class="d">${esc(fmtDate(a.data))}</span><div><div>${esc(a.descricao)}</div><div class="small muted">${[a.papel, a.local, a.cargaHoraria ? a.cargaHoraria + ' h' : ''].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="tags" style="margin-top:4px">${a.comprovanteLink ? `<a class="tag ok" href="${esc(a.comprovanteLink)}" target="_blank" rel="noopener">Comprovante</a>` : tagStatus(a.comprovanteStatus)}</div>
-      ${pendente(a) ? `<div class="actions" style="margin-top:8px"><button class="btn small primary" type="button" data-act="anexar" data-id="${esc(a.id)}">Anexar comprovante</button><button class="btn small ghost" type="button" data-act="naoAplica" data-col="atividades" data-id="${esc(a.id)}">Não precisa</button></div>` : ''}</div></div>`).join('')}
+      <div class="actions" style="margin-top:8px">${pendente(a) ? `<button class="btn small primary" type="button" data-act="anexar" data-id="${esc(a.id)}">Anexar comprovante</button><button class="btn small ghost" type="button" data-act="naoAplica" data-col="atividades" data-id="${esc(a.id)}">Não precisa</button>` : ''}<button class="btn small ghost danger" type="button" data-act="apagar" data-col="atividades" data-id="${esc(a.id)}">Excluir</button></div></div></div>`).join('')}
   </section>`).join('') || '<div class="empty">Nenhuma atividade no período.</div>'}
   ${prod.length && !dossieSoPendentes ? `<section class="panel dossie-group"><h3><span>Produção bibliográfica publicada ou aceita</span><span class="muted small">${prod.length}</span></h3>
-    ${prod.map(x => `<div class="dossie-item"><span class="d">${esc(x.ano)}</span><div><div>${esc(x.titulo)}</div><div class="small muted">${esc([x.tipo, x.veiculo].filter(Boolean).join(' · '))}</div><div class="tags" style="margin-top:4px">${tagStatus(x.situacao)}</div></div></div>`).join('')}</section>` : ''}
+    ${prod.map(x => `<div class="dossie-item"><span class="d">${esc(x.ano)}</span><div><div>${esc(x.titulo)}</div><div class="small muted">${esc([x.tipo, x.veiculo].filter(Boolean).join(' · '))}</div><div class="tags" style="margin-top:4px">${tagStatus(x.situacao)}</div><div class="actions" style="margin-top:8px"><button class="btn small ghost danger" type="button" data-act="apagar" data-col="producao" data-id="${esc(x.id)}">Excluir</button></div></div></div>`).join('')}</section>` : ''}
   ${oris.length && !dossieSoPendentes ? `<section class="panel dossie-group"><h3><span>Orientações</span><span class="muted small">${oris.length}</span></h3>
     ${oris.map(o => `<div class="dossie-item"><span class="d">${esc(o.nivel === 'Coorientação' ? 'Coorient.' : (o.nivel || ''))}</span><div><div>${esc(o.nome)}</div><div class="small muted">${esc([o.tema, o.programa].filter(Boolean).join(' · '))}</div><div class="tags" style="margin-top:4px">${tagStatus(o.situacao)}</div></div></div>`).join('')}</section>` : ''}`;
 }
@@ -1149,7 +1150,7 @@ function renderLattes() {
   const { fila, i, modo } = lattesCtx;
   if (i >= fila.length) { $('#lattesBody').innerHTML = `<div class="lattes-fim"><h3>Tudo lançado nesta rodada.</h3><p class="small muted">Bom trabalho de digitação.</p></div>`; $('#lattesFoot').innerHTML = `<button type="button" class="btn primary big" data-act="lattesFechar">Fechar</button>`; return; }
   const [col, id] = fila[i];
-  const r = S[col].find(x => x.id === id);
+  const r = live(col).find(x => x.id === id);
   if (!r) { lattesCtx.i++; return renderLattes(); }
   const info = lattesInfo(col, r);
   const titulo = r.descricao || r.titulo || r.nome;
@@ -1163,7 +1164,8 @@ function renderLattes() {
   lattesCtx.campos = info.campos;
   $('#lattesFoot').innerHTML = `
     <button type="button" class="btn primary big" data-act="lattesFeito">${modo === 'fila' && i < fila.length - 1 ? 'Já lancei · próxima' : 'Já lancei no Lattes'}</button>
-    ${modo === 'fila' ? '<button type="button" class="btn ghost big" data-act="lattesPular">Pular esta</button>' : ''}`;
+    ${modo === 'fila' ? '<button type="button" class="btn ghost big" data-act="lattesPular">Pular esta</button>' : ''}
+    <button type="button" class="btn ghost danger" data-act="lattesExcluir">Não aconteceu: excluir</button>`;
   $('#lattesBody').scrollTop = 0;
 }
 async function copiarTexto(txt) {
@@ -1263,14 +1265,18 @@ async function submitForm() {
 }
 async function deleteCurrent() {
   if (!editCtx || !editCtx.id) return;
-  const btn = $('#btnExcluir');
-  if (!armedDelete) { armedDelete = true; btn.classList.add('armed'); btn.textContent = 'Toque de novo para excluir'; return; }
   const { col, id } = editCtx;
-  const antes = Object.assign({}, S[col].find(r => r.id === id));
-  removeRec(col, id);
   closeForm();
+  await apagar(col, id);
+}
+// Exclui na hora e oferece "Desfazer" por alguns segundos.
+async function apagar(col, id) {
+  const r = live(col).find(x => x.id === id);
+  if (!r) return;
+  const antes = Object.assign({}, r);
+  removeRec(col, id);
   await commit();
-  toast('Excluído.', 6000, { label: 'Desfazer', fn: async () => { upsert(col, antes); await commit('Restaurado.'); } });
+  toast('Excluído.', 7000, { label: 'Desfazer', fn: async () => { upsert(col, antes); await commit('Restaurado.'); } });
 }
 // Muda um registro e oferece "Desfazer" (erros sem custo).
 async function mudar(col, id, patch, msg) {
@@ -1318,6 +1324,12 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'lattesFechar') { $('#lattesDlg').close(); lattesCtx = null; }
   else if (act === 'dossieFiltro') { dossieSoPendentes = t.dataset.v === '1'; render(); }
   else if (act === 'foto') { const i = $('#fileFoto'); i.value = ''; i.click(); }
+  else if (act === 'apagar') { ev.preventDefault(); apagar(t.dataset.col, t.dataset.id); }
+  else if (act === 'lattesExcluir' && lattesCtx) {
+    const [col, id] = lattesCtx.fila[lattesCtx.i];
+    await apagar(col, id);
+    if (lattesCtx.modo === 'um') { $('#lattesDlg').close(); lattesCtx = null; } else { lattesCtx.i++; renderLattes(); }
+  }
   else if (act === 'irLattes') { filtro = { q: '', eixo: '', modo: 'lattes' }; location.hash = 'atividades'; render(); }
   else if (act === 'pular') { focoPulados.add(t.dataset.key); render(); }
   else if (act === 'focoReiniciar') { focoPulados = new Set(); render(); }

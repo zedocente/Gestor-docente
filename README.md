@@ -7,7 +7,7 @@ Aplicativo instalável (Progressive Web App, PWA) para gerir a carreira docente:
 - Os comprovantes vão para subpastas por eixo (01 Ensino, 02 Pesquisa etc.).
 - O dossiê gera um Google Docs na pasta **08 Dossiê de progressão**, ou uma planilha CSV.
 
-O app usa a permissão `drive.file` do Google: ele só enxerga os arquivos e pastas que ele mesmo criou. O restante do seu Drive fica inacessível para ele.
+O app pede duas permissões ao Google: `drive.file`, para gravar apenas nos arquivos e pastas que ele mesmo cria, e `drive.readonly`, para ler os arquivos de atualização (`gestor-docente-atualizacao*.json`) que o Claude deixa no seu Drive. Cada atualização é incorporada uma única vez, na sincronização.
 
 ---
 

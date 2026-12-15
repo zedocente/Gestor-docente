@@ -3,8 +3,10 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '1.2.0';
-const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const APP_VERSION = '1.3.0';
+// drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
+const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
+const UPDATE_PREFIX = 'gestor-docente-atualizacao';
 // ID público do cliente OAuth do Gestor Docente (não é senha; pode ficar no código).
 const DEFAULT_CLIENT_ID = '932620403584-rggbjqp2oqnmomuf668gkgofhc09bimu.apps.googleusercontent.com';
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -320,7 +322,29 @@ function merge(a, b) {
   }
   const ca = a.config || {}, cb = b.config || {};
   out.config = (cb.upd || '') > (ca.upd || '') ? cb : ca;
+  out.importados = Object.assign({}, a.importados || {}, b.importados || {});
   return out;
+}
+
+// Lê arquivos de atualização (gestor-docente-atualizacao*.json) deixados no Drive e mescla uma única vez cada versão.
+async function importarAtualizacoes() {
+  const q = `name contains '${UPDATE_PREFIX}' and trashed=false`;
+  const r = await api(DRIVE + '/files?q=' + encodeURIComponent(q) + '&fields=files(id,name,modifiedTime)&pageSize=50&spaces=drive');
+  if (!S.importados) S.importados = {};
+  let n = 0;
+  for (const f of (r.files || [])) {
+    const marca = f.id + '@' + f.modifiedTime;
+    if (S.importados[marca]) continue;
+    try {
+      const d = await api(DRIVE + '/files/' + f.id + '?alt=media');
+      if (d && typeof d === 'object' && d.schema) {
+        S = merge(S, d);
+        S.importados[marca] = now();
+        n++;
+      }
+    } catch (e) { if (e.status === 401) throw e; }
+  }
+  return n;
 }
 
 async function connect() {
@@ -359,6 +383,9 @@ async function syncNow(interactive) {
       catch (e) { if (e.status === 404) L.dataFileId = ''; else throw e; }
     }
     if (remote && typeof remote === 'object' && remote.schema) S = merge(S, remote);
+    let novas = 0;
+    try { novas = await importarAtualizacoes(); } catch (e) { if (e.status === 401) throw e; }
+    if (novas) toast(novas === 1 ? 'Uma atualização do Claude foi incorporada.' : novas + ' atualizações do Claude foram incorporadas.', 4000);
     const body = JSON.stringify(S);
     if (L.dataFileId) {
       await api(UPLOAD + '/files/' + L.dataFileId + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });

@@ -3,7 +3,7 @@
    Dados: IndexedDB no aparelho (funciona offline) + arquivo JSON no Google Drive (sincronização).
    Escopo do Google: drive.file (o app só enxerga arquivos e pastas que ele mesmo criou). */
 
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 // drive.file: o app grava só nos arquivos que ele cria. drive.readonly: lê as atualizações que o Claude deixa no seu Drive.
 const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const UPDATE_PREFIX = 'gestor-docente-atualizacao';
@@ -1283,6 +1283,7 @@ function vHoje() {
   }
   const pend = pendencias();
   const p = pend[0];
+  const semana = proximosDias(7);
   const it = intersticio();
   const noInt = live('atividades').filter(a => noPeriodo(a, it.ini, it.fim) && a.comprovanteStatus !== 'Não se aplica' && (daysUntil(a.data) ?? 0) <= 0);
   const ok = noInt.filter(a => a.comprovanteStatus === 'Arquivado').length;
@@ -1299,8 +1300,11 @@ function vHoje() {
     ${pend.length > 1 ? `<a class="btn ghost big" href="#foco">Entrar no modo foco</a><span class="small muted fila">${pend.length - 1 <= 5 ? `Depois desta: mais ${pend.length - 1}.` : 'Há mais na fila. Sem pressa.'}</span>` : ''}
   </section>` : `<section class="ticket ok"><span class="carimbo">Tudo em dia</span><h2 class="next-title">Nada pendente.</h2><p class="small muted">Quando fizer algo novo, toque na sombrinha para registrar.</p></section>`}
 
-  ${calendarioHTML()}
-  <a class="seta" href="#agenda">Abrir agenda com os próximos 30 dias →</a>
+  <section class="bloco">
+    <h2 class="bloco-titulo">Próximos 7 dias</h2>
+    ${semana.length ? `<ol class="dias">${semana.map(x => { const d = parseDate(x.data); return `<li><button type="button" ${x.col ? `data-act="editar" data-col="${x.col}" data-id="${esc(x.id)}"` : 'data-act="irCursos"'}><span class="dnum">${d.getDate()}</span><span class="dsem">${esc(daysUntil(x.data) === 0 ? 'hoje' : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''))}</span><span class="dtxt"><span class="dot ${x.cls || eixoClass(x.eixo)}"></span>${esc(x.txt)}</span></button></li>`; }).join('')}</ol>` : '<p class="small muted">Nada agendado.</p>'}
+    <a class="seta" href="#agenda">Ver o mês inteiro na agenda →</a>
+  </section>
   ${(() => { const pb = probatorio(); const pdi = live('cursos').filter(c => c.obrigatorio && c.situacao !== 'Concluído'); return today() > pb.fim ? '' : `<a class="bloco prob-mini" href="#cursos"><span class="eyebrow">Estágio probatório</span><h2 class="bloco-titulo">${pb.atual ? pb.atual.n + 'º ciclo' : 'Homologação'} · mês ${pb.mes} de 36</h2><span class="prog" aria-hidden="true"><span style="width:${pb.pct}%"></span></span><p class="small muted">${pdi.length ? pdi.length + ' curso' + (pdi.length > 1 ? 's' : '') + ' exigido' + (pdi.length > 1 ? 's' : '') + ' em aberto.' : 'Cursos exigidos em dia.'}</p><span class="seta">Ver cursos e prazos →</span></a>`; })()}
 
   <a class="bloco anel-bloco" href="#dossie">
@@ -1395,7 +1399,7 @@ const CARDS = {
       sub: [o.nivel, o.programa].filter(Boolean).join(' · '),
       tags: [tagStatus(o.situacao), o.fase ? `<span class="tag plain">${esc(o.fase)}</span>` : '',
         o.situacao === 'Ativo' && d !== null ? `<span class="tag ${d < 0 ? 'crit' : d <= 14 ? 'warn' : 'plain'}">${esc((o.proximoMarco || 'Marco') + ': ' + quando(o.prazoMarco))}</span>` : ''],
-      body: [o.tema ? `<p class="small"><strong>Tema:</strong> ${esc(o.tema)}</p>` : '', o.prazoDefesa ? `<p class="small"><strong>Defesa:</strong> ${esc(fmtDate(o.prazoDefesa))}</p>` : '']
+      body: [o.fase === 'Correções finais' ? `<button class="btn small primary" type="button" data-act="correcoesOk" data-col="orientandos" data-id="${esc(o.id)}">Correções aprovadas: concluir orientação</button>` : '', o.tema ? `<p class="small"><strong>Tema:</strong> ${esc(o.tema)}</p>` : '', o.prazoDefesa ? `<p class="small"><strong>Defesa:</strong> ${esc(fmtDate(o.prazoDefesa))}</p>` : '']
     };
   },
   projetos: p => ({
@@ -1433,11 +1437,13 @@ const INTRO = {
   producao: 'Artigos, livros e produtos, com a situação de cada um.',
   metas: 'O que você quer alcançar e até quando.'
 };
+// Orientação só conta como concluída depois que as correções finais forem aprovadas.
+function orientEncerrado(o) { return o.situacao === 'Desligado' || (o.situacao === 'Concluído' && o.fase !== 'Correções finais'); }
 function vLista(col) {
   const recs = live(col).sort(ORDEM[col]);
   const back = col === 'orientandos' ? '' : '<a class="small" href="#mais">‹ Mais</a>';
-  const ativos = col === 'orientandos' ? recs.filter(r => r.situacao === 'Ativo') : recs;
-  const outros = col === 'orientandos' ? recs.filter(r => r.situacao !== 'Ativo') : [];
+  const ativos = col === 'orientandos' ? recs.filter(r => !orientEncerrado(r)) : recs;
+  const outros = col === 'orientandos' ? recs.filter(r => orientEncerrado(r)) : [];
   const card = r => {
     const c = CARDS[col](r);
     const ini = col === 'orientandos' ? (r.nome || '?').split(/\s+/).filter(w => w.length > 2 || /^[A-ZÁÉÍÓÚ]/.test(w)).map(w => w[0]).filter((_, k, a) => k === 0 || k === a.length - 1).join('').toUpperCase() : '';
@@ -1783,7 +1789,7 @@ function filaLattes() {
   const f = [];
   for (const a of live('atividades').sort((x, y) => (y.data || '').localeCompare(x.data || ''))) if (!a.lattes && (daysUntil(a.data) ?? 0) <= 0) f.push(['atividades', a.id]);
   for (const p of live('producao')) if (!p.lattes && ['Publicado', 'Aceito'].includes(p.situacao)) f.push(['producao', p.id]);
-  for (const o of live('orientandos')) if (!o.lattes && o.situacao === 'Concluído') f.push(['orientandos', o.id]);
+  for (const o of live('orientandos')) if (!o.lattes && o.situacao === 'Concluído' && o.fase !== 'Correções finais') f.push(['orientandos', o.id]);
   for (const c of live('cursos')) if (!c.lattes && c.situacao === 'Concluído') f.push(['cursos', c.id]);
   return f;
 }
@@ -2021,6 +2027,7 @@ document.addEventListener('click', async (ev) => {
     else { agendaMes = new Date(agendaMes.getFullYear(), agendaMes.getMonth() + n, 1); agendaSel = isoDay(agendaMes); }
     render();
   }
+  else if (act === 'correcoesOk') mudar('orientandos', t.dataset.id, { situacao: 'Concluído', fase: 'Concluído' }, 'Orientação concluída. Já entra na fila do Lattes.');
   else if (act === 'compFeito') mudar('compromissos', t.dataset.id, { feito: true }, 'Resolvido.');
   else if (act === 'concluirCurso') { const c = S.cursos.find(x => x.id === t.dataset.id); if (c) mudar('cursos', c.id, { situacao: 'Concluído', conclusao: c.conclusao || isoDay(today()), horasFeitas: c.cargaHoraria || c.horasFeitas || '' }, 'Curso concluído. Anexe o certificado quando chegar.'); }
   else if (act === 'comecarCurso') { const c = S.cursos.find(x => x.id === t.dataset.id); if (c) mudar('cursos', c.id, { situacao: 'Em andamento', inicio: c.inicio || isoDay(today()) }, 'Bom começo.'); }
